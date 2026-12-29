@@ -190,6 +190,8 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
 .jaw-node::after { position: absolute; inset: 5px; border: 1px solid rgba(255, 237, 203, 0.76); border-radius: 50%; content: ""; }
 .jaw-node-movable { border-color: #ffc982; background: radial-gradient(circle at 35% 30%, #f6ce91, #875b3d 70%); box-shadow: 0 0 0 3px rgba(13, 15, 19, 0.72), 0 0 15px rgba(255, 168, 93, 0.72); }
 .jaw-node-fine { width: 18px; height: 18px; border-color: #9cd4cf; background: radial-gradient(circle at 35% 30%, #b9e4d8, #356b68 70%); box-shadow: 0 0 0 3px rgba(13, 15, 19, 0.72), 0 0 14px rgba(125, 218, 201, 0.65); }
+.jaw-node-inside { width: 19px; height: 19px; border-color: #e5b9ef; background: radial-gradient(circle at 35% 30%, #efd5f2, #764c80 70%); box-shadow: 0 0 0 3px rgba(13, 15, 19, 0.72), 0 0 14px rgba(218, 151, 234, 0.62); }
+.jaw-node-depth { width: 19px; height: 19px; border-color: #a6d7e5; background: radial-gradient(circle at 35% 30%, #d1eff4, #3f6978 70%); box-shadow: 0 0 0 3px rgba(13, 15, 19, 0.72), 0 0 14px rgba(117, 201, 226, 0.62); }
 .jaw-node:hover, .jaw-node:focus-visible { z-index: 1; outline: 2px solid #fff0cf; outline-offset: 4px; }
 .jaw-node:active { transform: translate(-50%, -50%) scale(1.12); }
 .jaw-node:disabled { cursor: not-allowed; opacity: 0.42; }
@@ -217,6 +219,25 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
 .reading-target > strong { color: #ffd193; }
 .reading-measured > strong { color: #d7e0df; }
 .reading-mistakes > strong { color: #e5a093; }
+.station-panel { display: grid; gap: 6px; padding: 7px 8px; border: 1px solid rgba(164, 133, 184, 0.25); border-radius: 4px; background: linear-gradient(105deg, rgba(49, 37, 55, 0.58), rgba(32, 34, 43, 0.55)); }
+.station-panel[hidden], .adjustment-timer[hidden] { display: none; }
+.station-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.station-heading > .hud-label { color: #c7a8d3; }
+.station-track { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.station-step { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 5px 7px; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 3px; background: rgba(255, 255, 255, 0.025); opacity: 0.6; }
+.station-step.is-active { border-color: rgba(238, 190, 131, 0.62); background: rgba(131, 81, 57, 0.26); opacity: 1; }
+.station-step.is-complete { border-color: rgba(126, 187, 143, 0.38); opacity: 0.86; }
+.station-step.is-rejected { border-color: rgba(221, 118, 103, 0.5); }
+.station-number { color: #c2a5d0; font: 10px Consolas, "Courier New", monospace; }
+.station-copy { display: grid; gap: 2px; min-width: 0; }
+.station-copy strong { overflow: hidden; color: #e4dce8; font: 600 8px Consolas, "Courier New", monospace; text-overflow: ellipsis; white-space: nowrap; }
+.station-copy small { overflow: hidden; color: #aaa1ae; font: 7px Consolas, "Courier New", monospace; text-overflow: ellipsis; white-space: nowrap; }
+.station-step.is-active .station-copy small { color: #f0c58f; }
+.station-step.is-complete .station-copy small { color: #9dd2a8; }
+.station-step.is-rejected .station-copy small { color: #f19b8c; }
+.adjustment-timer { display: inline-flex; align-items: center; gap: 6px; color: #afa5b1; font: 7px Consolas, "Courier New", monospace; letter-spacing: 0.08em; }
+.adjustment-timer strong { color: #f3cb97; font-size: 10px; }
+.adjustment-timer.is-urgent strong { color: #ff826e; animation: timer-pulse 650ms ease-in-out infinite alternate; }
 .caliper-control { display: grid; grid-template-columns: 1fr 190px; align-items: center; gap: 4px 13px; }
 .caliper-control label { display: flex; justify-content: space-between; gap: 10px; color: #b0a8a3; font: 8px Consolas, "Courier New", monospace; letter-spacing: 0.1em; }
 .caliper-control output { color: #f0c58f; letter-spacing: 0.04em; }
@@ -447,6 +468,13 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
   .measurement-readings { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
   .reading-card { gap: 2px; padding: 5px 6px; }
   .reading-card > strong { font-size: 11px; }
+  .station-panel { gap: 4px; padding: 5px; }
+  .station-track { gap: 3px; }
+  .station-step { gap: 4px; padding: 4px; }
+  .station-number { font-size: 8px; }
+  .station-copy strong { font-size: 6px; }
+  .station-copy small { font-size: 6px; }
+  .adjustment-timer { font-size: 6px; }
   .caliper-control { grid-template-columns: 1fr; gap: 5px; }
   .caliper-control input { grid-column: 1; grid-row: 2; }
   .record-button { grid-column: 1; grid-row: 3; min-height: 27px; }

@@ -36,6 +36,11 @@
     Object.freeze({ id: "link", name: "CHAIN LINK" }),
   ]);
   const ADVANCED_SHAPES = Object.freeze(PART_SHAPES.map((shape) => shape.id).filter((id) => id !== "round" && id !== "flat"));
+  const EXPERT_STATIONS = Object.freeze([
+    Object.freeze({ id: "outside", label: "OUTSIDE WIDTH", shortLabel: "OUTSIDE" }),
+    Object.freeze({ id: "inside", label: "INSIDE SPAN", shortLabel: "INSIDE" }),
+    Object.freeze({ id: "depth", label: "WEB DEPTH", shortLabel: "DEPTH" }),
+  ]);
   const LEVELS = Object.freeze({
     beginner: Object.freeze({
       label: "BEGINNER WORKSHOP",
@@ -70,32 +75,13 @@
       draftPenalty: 20,
     }),
     forge: Object.freeze({
-      label: "THE OLD FORGE",
-      tolerance: 0.15,
+      label: "EXPERT WORKSHOP",
+      tolerance: 0.12,
       duration: 90,
       cinders: 4,
-      speed: 1.08,
-      partLimit: 12,
+      speed: 1.45,
+      partLimit: 8,
       targetMin: 10,
-      targetMax: 24,
-      startingError: 2.5,
-      sortPenalty: 35,
-      shapes: ADVANCED_SHAPES,
-      fineAdjuster: true,
-      complexSort: true,
-      advancedRoom: true,
-      waterHazard: true,
-      draftHazards: 2,
-      draftPenalty: 25,
-    }),
-    furnace: Object.freeze({
-      label: "FURNACE DEPTHS",
-      tolerance: 0.08,
-      duration: 75,
-      cinders: 6,
-      speed: 1.25,
-      partLimit: 15,
-      targetMin: 12,
       targetMax: 24,
       startingError: 3,
       sortPenalty: 40,
@@ -104,8 +90,35 @@
       complexSort: true,
       advancedRoom: true,
       waterHazard: true,
+      draftHazards: 2,
+      draftPenalty: 30,
+      expertCaliper: true,
+      stationCount: EXPERT_STATIONS.length,
+      adjustmentTime: 7,
+      adjustmentPenalty: 15,
+    }),
+    furnace: Object.freeze({
+      label: "FURNACE DEPTHS",
+      tolerance: 0.06,
+      duration: 75,
+      cinders: 6,
+      speed: 1.65,
+      partLimit: 10,
+      targetMin: 12,
+      targetMax: 24,
+      startingError: 3.5,
+      sortPenalty: 40,
+      shapes: ADVANCED_SHAPES,
+      fineAdjuster: true,
+      complexSort: true,
+      advancedRoom: true,
+      waterHazard: true,
       draftHazards: 3,
       draftPenalty: 30,
+      expertCaliper: true,
+      stationCount: EXPERT_STATIONS.length,
+      adjustmentTime: 6,
+      adjustmentPenalty: 20,
     }),
   });
   const STATES = Object.freeze({
@@ -154,10 +167,17 @@
   const mistakesDisplay = document.querySelector("#mistakes-value");
   const measurementInput = document.querySelector("#measurement-input");
   const measurementOutput = document.querySelector("#measurement-output");
+  const stationPanel = document.querySelector("#station-panel");
+  const stationSteps = Array.from(document.querySelectorAll("[data-station-step]"));
+  const stationResults = EXPERT_STATIONS.map((_, index) => document.querySelector(`#station-result-${index}`));
+  const adjustmentTimer = document.querySelector("#adjustment-timer");
+  const adjustmentTimeDisplay = document.querySelector("#adjustment-time");
   const jawControlNodes = document.querySelector("#jaw-control-nodes");
   const fixedJawNode = document.querySelector("#fixed-jaw-node");
   const movableJawNode = document.querySelector("#movable-jaw-node");
   const fineAdjustNode = document.querySelector("#fine-adjust-node");
+  const insideJawNode = document.querySelector("#inside-jaw-node");
+  const depthRodNode = document.querySelector("#depth-rod-node");
   const recordButton = document.querySelector("#record-button");
   const measurementFeedback = document.querySelector("#measurement-feedback");
   const feedbackCopy = document.querySelector("#feedback-copy");
@@ -224,6 +244,8 @@
       this.measuredWidth = 20;
       this.fixedJawPosition = 10;
       this.movableJawPosition = 30;
+      this.activeStationIndex = 0;
+      this.adjustmentTimeRemaining = 0;
       this.draggingJaw = null;
       this.draggingPart = false;
       this.selectedSortZone = 0;
@@ -792,7 +814,10 @@
       this.level = LEVELS[id];
       currentLevelLabel.textContent = this.level.label;
       const title = this.level.label.toLowerCase().replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
-      selectionStatus.textContent = `${title} selected · ${this.level.partLimit} parts · ±${this.level.tolerance.toFixed(2)} mm tolerance.`;
+      const stationDetail = this.level.stationCount
+        ? ` · ${this.level.stationCount} stations · ${this.level.adjustmentTime}s per adjustment`
+        : "";
+      selectionStatus.textContent = `${title} selected · ${this.level.partLimit} parts · ±${this.level.tolerance.toFixed(2)} mm tolerance${stationDetail}.`;
       this.updateLevelButtons();
       this.playTone("menu");
     }
@@ -813,9 +838,12 @@
           const draftDetail = LEVELS[id].draftHazards
             ? ` · ${LEVELS[id].draftHazards} charcoal ${LEVELS[id].draftHazards === 1 ? "draft lane" : "draft lanes"}`
             : "";
+          const stationDetail = LEVELS[id].stationCount
+            ? ` · ${LEVELS[id].stationCount} stations · ${LEVELS[id].adjustmentTime}s adjustments`
+            : "";
           details.textContent = locked
             ? `LOCKED · Complete Level ${index} to unlock`
-            : `${LEVELS[id].duration} seconds · ±${LEVELS[id].tolerance.toFixed(2)} mm · ${LEVELS[id].partLimit} ${id === "beginner" ? "simple" : "complex"} parts${draftDetail}`;
+            : `${LEVELS[id].duration} seconds · ±${LEVELS[id].tolerance.toFixed(2)} mm · ${LEVELS[id].partLimit} ${id === "beginner" ? "simple" : "complex"} parts${draftDetail}${stationDetail}`;
         }
       }
     }
@@ -1020,6 +1048,8 @@
       this.roundFeedback = false;
       this.feedbackTimer = 0;
       this.fixedJawPosition = 10;
+      this.activeStationIndex = 0;
+      this.adjustmentTimeRemaining = 0;
       this.partSequence = 0;
       this.lastPartShape = -1;
       this.departingParts = [];
@@ -1105,7 +1135,7 @@
           ? `Continue to Level ${levelNumber + 1} · ${LEVELS[nextLevel].label}`
           : "Campaign complete";
         nextLevelDetail.textContent = nextLevel
-          ? `${LEVELS[nextLevel].partLimit} parts · ±${LEVELS[nextLevel].tolerance.toFixed(2)} mm · ${LEVELS[nextLevel].duration}s`
+          ? `${LEVELS[nextLevel].partLimit} parts · ±${LEVELS[nextLevel].tolerance.toFixed(2)} mm · ${LEVELS[nextLevel].duration}s${LEVELS[nextLevel].stationCount ? ` · ${LEVELS[nextLevel].stationCount} stations` : ""}`
           : "All workshops complete";
         gameShell.classList.toggle("is-level-complete", this.levelComplete);
         this.setMenuView("results");
@@ -1172,12 +1202,23 @@
         if (progress >= 1) {
           this.part.phase = "ready";
           this.movableJawPosition = this.fixedJawPosition + this.part.initialMeasurement;
+          this.adjustmentTimeRemaining = this.level.adjustmentTime || 0;
           this.updateMeasurement();
           this.setFeedback("neutral", `${this.part.shape.name} is seated. Adjust the jaws and record the width.`);
         }
       }
 
       this.updateDraftHazards();
+      if (
+        this.level.adjustmentTime
+        && this.part
+        && this.part.phase === "ready"
+        && !this.part.needsReposition
+        && !this.tutorialActive
+      ) {
+        this.adjustmentTimeRemaining = Math.max(0, this.adjustmentTimeRemaining - delta);
+        if (this.adjustmentTimeRemaining <= 0) this.submitMeasurement(true);
+      }
       if (this.roundFeedback) {
         this.feedbackTimer -= delta;
         if (this.feedbackTimer <= 0) {
@@ -1199,16 +1240,34 @@
       this.lastPartShape = shapeIndex;
       this.partSequence += 1;
       this.targetWidth = Math.round(random(this.level.targetMin, this.level.targetMax) * 10) / 10;
-      const initialMeasurement = clamp(
-        Math.round((this.targetWidth + random(-this.level.startingError, this.level.startingError)) * 10) / 10,
-        MIN_WIDTH,
-        MAX_WIDTH,
-      );
+      this.activeStationIndex = 0;
+      const stationTargets = this.level.stationCount
+        ? EXPERT_STATIONS.map((_, index) => index === 0
+          ? this.targetWidth
+          : Math.round(random(this.level.targetMin, this.level.targetMax) * 10) / 10)
+        : null;
+      const stationInitialReadings = stationTargets
+        ? stationTargets.map((target) => clamp(
+          Math.round((target + random(-this.level.startingError, this.level.startingError)) * 10) / 10,
+          MIN_WIDTH,
+          MAX_WIDTH,
+        ))
+        : null;
+      const initialMeasurement = stationInitialReadings
+        ? stationInitialReadings[0]
+        : clamp(
+          Math.round((this.targetWidth + random(-this.level.startingError, this.level.startingError)) * 10) / 10,
+          MIN_WIDTH,
+          MAX_WIDTH,
+        );
       const width = Math.max(35, this.targetWidth * PIXELS_PER_MM - 10);
       const targetX = CALIPER_ORIGIN_X + this.fixedJawPosition * PIXELS_PER_MM + 5;
       this.part = {
         shape: shapePool[shapeIndex],
         targetWidth: this.targetWidth,
+        stationTargets,
+        stationInitialReadings,
+        stationMeasurements: stationTargets ? Array(stationTargets.length).fill(null) : null,
         width,
         x: WIDTH + width + 32,
         y: 442,
@@ -1218,17 +1277,20 @@
         phase: "incoming",
         seatingTime: 0,
       };
+      this.adjustmentTimeRemaining = 0;
       this.movableJawPosition = this.fixedJawPosition + MAX_WIDTH;
       this.updateMeasurement();
       this.setFeedback("neutral", `Incoming part ${String(this.partSequence).padStart(2, "0")} · ${this.part.shape.name}.`);
       this.updateHud();
     }
 
-    submitMeasurement() {
+    submitMeasurement(timedOut = false) {
       if (this.state !== STATES.PLAYING || this.roundFeedback || !this.part || this.part.phase !== "ready") return;
       this.updateDraftHazards();
       if (this.part.needsReposition) {
-        this.setFeedback("error", "A charcoal draft struck the part. Shift the fixed jaw clear of the glowing lane before measuring.");
+        if (!timedOut) {
+          this.setFeedback("error", "A charcoal draft struck the part. Shift the fixed jaw clear of the glowing lane before measuring.");
+        }
         return;
       }
       const reading = this.readMeasurement();
@@ -1253,6 +1315,10 @@
         this.updateHud();
         canvas.focus({ preventScroll: true });
         this.playTone("correct");
+        return;
+      }
+      if (this.level.stationCount) {
+        this.recordStationMeasurement(reading, classification, error, timedOut);
         return;
       }
       this.measurementAttempts += 1;
@@ -1280,6 +1346,89 @@
           classification,
         );
         this.playTone("error");
+      }
+      this.updateHud();
+    }
+
+    recordStationMeasurement(reading, classification, error, timedOut) {
+      const stationIndex = this.activeStationIndex;
+      const station = EXPERT_STATIONS[stationIndex];
+      const tolerance = this.level.tolerance;
+      const stationResult = {
+        target: this.targetWidth,
+        measurement: reading.value,
+        error,
+        classification,
+        violation: Math.max(0, error - tolerance),
+        timedOut,
+      };
+      this.part.stationMeasurements[stationIndex] = stationResult;
+      this.measurementAttempts += 1;
+      this.totalMeasurementError += error;
+      if (classification === "correct") this.accurateMeasurements += 1;
+      if (timedOut) {
+        this.score -= this.level.adjustmentPenalty;
+        this.mistakes += 1;
+      }
+
+      const nextStationIndex = stationIndex + 1;
+      if (nextStationIndex < this.level.stationCount) {
+        const nextStation = EXPERT_STATIONS[nextStationIndex];
+        this.activeStationIndex = nextStationIndex;
+        this.targetWidth = this.part.stationTargets[nextStationIndex];
+        this.movableJawPosition = this.fixedJawPosition + this.part.stationInitialReadings[nextStationIndex];
+        this.adjustmentTimeRemaining = this.level.adjustmentTime;
+        this.updateMeasurement();
+        const stationStatus = classification === "correct" ? "within tolerance" : classification;
+        const timeoutMessage = timedOut ? ` Adjustment time expired: -${this.level.adjustmentPenalty} points.` : "";
+        this.setFeedback(
+          timedOut || classification !== "correct" ? "error" : "success",
+          `${station.label} recorded at ${reading.value.toFixed(1)} mm (${stationStatus}). Next station: ${nextStation.label.toLowerCase()}.${timeoutMessage}`,
+          classification,
+        );
+        this.updateHud();
+        this.playTone(timedOut || classification !== "correct" ? "error" : "correct");
+        return;
+      }
+
+      const stationResults = this.part.stationMeasurements;
+      const failures = stationResults
+        .map((result, index) => ({ ...result, index }))
+        .filter((result) => result.classification !== "correct");
+      const worstFailure = failures.reduce(
+        (worst, result) => !worst || result.violation > worst.violation ? result : worst,
+        null,
+      );
+      const finalClassification = worstFailure ? worstFailure.classification : "correct";
+      this.part.measurementStatus = finalClassification;
+      this.part.measurementPoints = failures.length
+        ? 0
+        : Math.round(stationResults.reduce((sum, result) => {
+          return sum + Math.max(25, Math.round(100 - (result.error / tolerance) * 50));
+        }, 0) / stationResults.length);
+      this.part.phase = "sorting";
+      this.selectedSortZone = SORT_ZONES.findIndex((zone) => zone.id === finalClassification);
+      canvas.focus({ preventScroll: true });
+      const timeoutCount = stationResults.filter((result) => result.timedOut).length;
+      const timeoutMessage = timeoutCount
+        ? ` ${timeoutCount} adjustment ${timeoutCount === 1 ? "timeout" : "timeouts"} incurred a penalty.`
+        : "";
+      if (failures.length) {
+        const worstStation = EXPERT_STATIONS[worstFailure.index];
+        const status = finalClassification === "undersized" ? "UNDERSIZED" : "OVERSIZED";
+        this.setFeedback(
+          "error",
+          `${failures.length} of ${stationResults.length} stations are outside tolerance. ${worstStation.label} is most ${status.toLowerCase()}; sort into the ${status.toLowerCase()} bin.${timeoutMessage}`,
+          finalClassification,
+        );
+        this.playTone("error");
+      } else {
+        this.setFeedback(
+          timeoutCount ? "error" : "success",
+          `ALL THREE STATIONS PASS — every dimension is within ±${tolerance.toFixed(2)} mm. Sort into Correct Size.${timeoutMessage}`,
+          "correct",
+        );
+        this.playTone(timeoutCount ? "error" : "correct");
       }
       this.updateHud();
     }
@@ -1358,7 +1507,7 @@
       progressLabel.textContent = `${progressValue} / ${progressLimit}`;
       targetWidthDisplay.textContent = `${this.targetWidth.toFixed(1)} mm`;
       partNameDisplay.textContent = this.part
-        ? `${String(this.partSequence).padStart(2, "0")} · ${this.part.shape.name}`
+        ? `${String(this.partSequence).padStart(2, "0")} · ${this.part.shape.name}${this.level.stationCount ? ` · ${EXPERT_STATIONS[this.activeStationIndex].shortLabel}` : ""}`
         : this.tutorialActive ? "SAMPLE SORTED" : "ORDERS COMPLETE";
       targetRangeDisplay.textContent = `${Math.max(0, this.targetWidth - this.level.tolerance).toFixed(2)}–${(this.targetWidth + this.level.tolerance).toFixed(2)} mm acceptable`;
       measuredWidthDisplay.textContent = `${this.measuredWidth.toFixed(1)} mm`;
@@ -1381,15 +1530,61 @@
         Math.min(MAX_SCALE_MM, this.fixedJawPosition + MAX_WIDTH),
         263,
       );
+      this.positionJawNode(
+        insideJawNode, this.movableJawPosition, "Inside jaw slider",
+        this.fixedJawPosition + MIN_WIDTH,
+        Math.min(MAX_SCALE_MM, this.fixedJawPosition + MAX_WIDTH),
+        238,
+      );
+      this.positionJawNode(
+        depthRodNode, this.movableJawPosition, "Depth rod slider",
+        this.fixedJawPosition + MIN_WIDTH,
+        Math.min(MAX_SCALE_MM, this.fixedJawPosition + MAX_WIDTH),
+        365,
+        42,
+      );
       const hasReadyPart = this.state === STATES.PLAYING && !this.roundFeedback && this.part && this.part.phase === "ready";
       const canAdjustJaw = hasReadyPart && (!this.tutorialActive || this.tutorialStep === 0);
       const canRecord = hasReadyPart && !this.part.needsReposition && (!this.tutorialActive || this.tutorialStep === 1);
+      const expertPartActive = Boolean(
+        this.level.stationCount
+        && !this.tutorialActive
+        && this.part
+        && this.part.stationMeasurements,
+      );
+      stationPanel.hidden = !expertPartActive;
+      for (let index = 0; index < stationSteps.length; index++) {
+        const result = this.part && this.part.stationMeasurements
+          ? this.part.stationMeasurements[index]
+          : null;
+        const isActive = expertPartActive && index === this.activeStationIndex && !result;
+        const step = stationSteps[index];
+        step.classList.toggle("is-active", isActive);
+        step.classList.toggle("is-complete", Boolean(result && result.classification === "correct"));
+        step.classList.toggle("is-rejected", Boolean(result && result.classification !== "correct"));
+        stationResults[index].textContent = result
+          ? `${result.classification === "correct" ? "✓" : "!"} ${result.measurement.toFixed(1)} mm`
+          : isActive
+            ? "ACTIVE STATION"
+            : "WAITING";
+      }
+      adjustmentTimer.hidden = !expertPartActive || !hasReadyPart;
+      adjustmentTimer.classList.toggle("is-urgent", this.adjustmentTimeRemaining <= 3);
+      adjustmentTimeDisplay.textContent = `${Math.ceil(this.adjustmentTimeRemaining)}s`;
       recordButton.disabled = !canRecord;
       measurementInput.disabled = !canAdjustJaw;
       fixedJawNode.disabled = !canAdjustJaw;
       movableJawNode.disabled = !canAdjustJaw;
       fineAdjustNode.hidden = !this.level.fineAdjuster;
       fineAdjustNode.disabled = !canAdjustJaw || !this.level.fineAdjuster;
+      insideJawNode.hidden = !this.level.expertCaliper;
+      insideJawNode.disabled = !canAdjustJaw || !this.level.expertCaliper;
+      depthRodNode.hidden = !this.level.expertCaliper;
+      depthRodNode.disabled = !canAdjustJaw || !this.level.expertCaliper;
+      jawControlNodes.setAttribute(
+        "aria-label",
+        this.level.expertCaliper ? "Expert caliper fixed, movable, fine, inside-jaw, and depth-rod controls" : "Draggable caliper jaws",
+      );
       jawControlNodes.hidden = !canAdjustJaw;
       const partNeedsReposition = Boolean(this.part && this.part.needsReposition);
       canvas.setAttribute(
@@ -1402,7 +1597,9 @@
             ? this.lowerControlsSubmerged()
               ? "Lower sorting bins are submerged. Use the upper sorting buttons or keys 1, 2, and 3."
               : "Drag the measured metal part into its matching sorting zone, or use the arrow keys and Enter, or keys 1, 2, and 3."
-            : "A glowing blacksmith workshop. Adjust the caliper opening to match the target width, then record your measurement.",
+            : this.level.stationCount
+              ? "Expert workshop with outside-width, inside-span, and web-depth measurement stations. Adjust the caliper to each target in sequence, then sort the part."
+              : "A glowing blacksmith workshop. Adjust the caliper opening to match the target width, then record your measurement.",
       );
       controlHint.textContent = this.part && this.part.phase === "sorting"
         ? partNeedsReposition
@@ -1412,6 +1609,8 @@
           ? "DRAFT HIT · MOVE FIXED JAW CLEAR"
         : this.tutorialActive && this.tutorialStep === 0
           ? "TUTORIAL · ADJUST TO 20.0 mm"
+          : this.level.stationCount && hasReadyPart
+            ? `STATION ${this.activeStationIndex + 1}/3 · ADJUST ${Math.ceil(this.adjustmentTimeRemaining)}s`
           : "ADJUST ← → · RECORD ENTER";
       bestDisplay.textContent = String(this.best).padStart(2, "0");
     }
@@ -1645,8 +1844,8 @@
       }
     }
 
-    positionJawNode(node, position, label, minimum, maximum, top = 291) {
-      const x = CALIPER_ORIGIN_X + position * PIXELS_PER_MM;
+    positionJawNode(node, position, label, minimum, maximum, top = 291, xOffset = 0) {
+      const x = CALIPER_ORIGIN_X + position * PIXELS_PER_MM + xOffset;
       node.style.left = `${(x / WIDTH) * 100}%`;
       node.style.top = `${(top / HEIGHT) * 100}%`;
       node.setAttribute("aria-valuemin", minimum.toFixed(1));
@@ -1887,6 +2086,23 @@
       context.fillStyle = "#555a5d";
       context.fillRect(fixedJaw - 3, 292, 2, 56);
       context.fillRect(movableJaw + 1, 292, 2, 56);
+      if (this.level.expertCaliper && this.activeStationIndex === 1) {
+        context.fillStyle = "#c7a4d2";
+        context.fillRect(fixedJaw - 4, 259, 8, 19);
+        context.fillRect(movableJaw - 4, 259, 8, 19);
+        context.fillRect(fixedJaw - 8, 257, 12, 3);
+        context.fillRect(movableJaw - 4, 257, 12, 3);
+      } else if (this.level.expertCaliper && this.activeStationIndex === 2) {
+        context.fillStyle = "#8fc6d7";
+        context.fillRect(movableJaw + 49, 302, 5, 62);
+        context.fillRect(movableJaw + 45, 360, 13, 4);
+        context.beginPath();
+        context.moveTo(movableJaw + 51.5, 369);
+        context.lineTo(movableJaw + 45, 360);
+        context.lineTo(movableJaw + 58, 360);
+        context.closePath();
+        context.fill();
+      }
 
       const slider = context.createLinearGradient(fixedJaw - 10, 0, movableJaw + 10, 0);
       slider.addColorStop(0, "#3b4145");
@@ -1942,6 +2158,16 @@
       context.fillStyle = "#c2a17b";
       context.font = "8px Consolas, monospace";
       context.fillText(`MSR ${reading.mainScale} mm  +  VSR ${reading.vernierDivision} × 0.1 mm`, scaleLeft, 363);
+      if (this.level.stationCount) {
+        context.fillStyle = this.activeStationIndex === 1 ? "#d4b2df" : this.activeStationIndex === 2 ? "#a8d8e5" : "#f0c58f";
+        context.textAlign = "right";
+        context.font = "8px Consolas, monospace";
+        context.fillText(
+          `STATION ${this.activeStationIndex + 1}/3 · ${EXPERT_STATIONS[this.activeStationIndex].label}`,
+          scaleRight,
+          253,
+        );
+      }
       context.restore();
     }
 

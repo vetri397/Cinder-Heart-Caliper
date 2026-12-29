@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#11131d">
-    <title>The Old Forge — Emberfall</title>
+    <title>Emberfall — Caliper Workshop</title>
     <link rel="stylesheet" href="style.css">
     <script src="game.js" defer></script>
   </head>
@@ -68,6 +68,26 @@
               <div class="reading-card"><span class="hud-label">TOLERANCE</span><strong id="tolerance-value">—</strong></div>
               <div class="reading-card reading-mistakes"><span class="hud-label">MISTAKES</span><strong id="mistakes-value">0</strong></div>
             </div>
+            <section class="station-panel" id="station-panel" aria-label="Expert measurement stations" hidden>
+              <div class="station-heading">
+                <span class="hud-label">THREE-STATION INSPECTION</span>
+                <span class="adjustment-timer" id="adjustment-timer" hidden>ADJUSTMENT <strong id="adjustment-time">7s</strong></span>
+              </div>
+              <div class="station-track" role="list" aria-label="Measurement sequence">
+                <div class="station-step" data-station-step="0" role="listitem">
+                  <span class="station-number">01</span>
+                  <span class="station-copy"><strong>OUTSIDE WIDTH</strong><small id="station-result-0">WAITING</small></span>
+                </div>
+                <div class="station-step" data-station-step="1" role="listitem">
+                  <span class="station-number">02</span>
+                  <span class="station-copy"><strong>INSIDE SPAN</strong><small id="station-result-1">WAITING</small></span>
+                </div>
+                <div class="station-step" data-station-step="2" role="listitem">
+                  <span class="station-number">03</span>
+                  <span class="station-copy"><strong>WEB DEPTH</strong><small id="station-result-2">WAITING</small></span>
+                </div>
+              </div>
+            </section>
             <div class="caliper-control">
               <label for="measurement-input">
                 <span>CALIPER APERTURE</span>
@@ -90,6 +110,12 @@
             </button>
             <button class="jaw-node jaw-node-fine" id="fine-adjust-node" type="button" role="slider" aria-label="Fine adjuster" aria-orientation="horizontal" aria-valuemin="18" aria-valuemax="60" aria-valuenow="30" data-jaw="fine" hidden>
               <span class="sr-only">Fine adjuster control</span>
+            </button>
+            <button class="jaw-node jaw-node-inside" id="inside-jaw-node" type="button" role="slider" aria-label="Inside jaw slider" aria-orientation="horizontal" aria-valuemin="18" aria-valuemax="60" aria-valuenow="30" data-jaw="inside" hidden>
+              <span class="sr-only">Inside jaw slider control</span>
+            </button>
+            <button class="jaw-node jaw-node-depth" id="depth-rod-node" type="button" role="slider" aria-label="Depth rod slider" aria-orientation="horizontal" aria-valuemin="18" aria-valuemax="60" aria-valuenow="30" data-jaw="depth" hidden>
+              <span class="sr-only">Depth rod slider control</span>
             </button>
           </div>
           <section class="game-overlay" id="game-overlay" aria-label="Game menu">
@@ -148,7 +174,7 @@
                   </button>
                   <button class="level-option is-locked" type="button" data-level="forge" aria-pressed="false" aria-disabled="true" disabled>
                     <span class="level-symbol" aria-hidden="true">Ⅲ</span>
-                    <span class="level-details"><strong>Level 3 · The Old Forge</strong><small>LOCKED · Complete Level 2 to unlock</small></span>
+                    <span class="level-details"><strong>Level 3 · Expert Workshop</strong><small>LOCKED · Complete Level 2 to unlock</small></span>
                     <span class="level-check" aria-hidden="true">✓</span>
                   </button>
                   <button class="level-option is-locked" type="button" data-level="furnace" aria-pressed="false" aria-disabled="true" disabled>
@@ -165,8 +191,8 @@
                 <p class="eyebrow">LEARN BY DOING</p>
                 <h2 id="instructions-title">Learn the caliper.</h2>
                 <div class="instruction-list">
-                  <div><span class="instruction-number">01</span><p><strong>Measure with the caliper nodes</strong><small>Set each part to its target with the two jaw nodes. The advanced blacksmith room adds a third fine-adjuster node for precise settings.</small></p></div>
-                  <div><span class="instruction-number">02</span><p><strong>Record your reading</strong><small>Press Enter or select Record Measurement. Correct fits earn points.</small></p></div>
+                  <div><span class="instruction-number">01</span><p><strong>Measure with the caliper nodes</strong><small>Set each part to its target with the jaw nodes. Advanced rooms add a fine adjuster; expert rooms add linked inside-jaw and depth-rod controls.</small></p></div>
+                  <div><span class="instruction-number">02</span><p><strong>Record every station</strong><small>Expert parts are checked in sequence for outside width, inside span, and web depth. Each adjustment has a short timer; all three readings must be within tolerance for a correct-size sort.</small></p></div>
                   <div><span class="instruction-number">03</span><p><strong>Sort every workpiece</strong><small>After measuring, drag the piece into the matching Correct Size, Undersized, or Oversized bin. Use ← / → then Enter, or press 1, 2, or 3. Advanced rooms warn five seconds before each four-second charcoal gust: move the part clear of its glowing lane or take a score penalty and reposition before continuing. Rising water also disables lower bins; use the upper sorting controls instead. Complete each workshop to unlock the next.</small></p></div>
                 </div>
                 <button class="menu-button menu-button-primary tutorial-launch" type="button" data-menu-action="start-tutorial">
