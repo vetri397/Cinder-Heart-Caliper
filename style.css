@@ -113,6 +113,7 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
 }
 .jaw-node::after { position: absolute; inset: 5px; border: 1px solid rgba(255, 237, 203, 0.76); border-radius: 50%; content: ""; }
 .jaw-node-movable { border-color: #ffc982; background: radial-gradient(circle at 35% 30%, #f6ce91, #875b3d 70%); box-shadow: 0 0 0 3px rgba(13, 15, 19, 0.72), 0 0 15px rgba(255, 168, 93, 0.72); }
+.jaw-node-fine { width: 18px; height: 18px; border-color: #9cd4cf; background: radial-gradient(circle at 35% 30%, #b9e4d8, #356b68 70%); box-shadow: 0 0 0 3px rgba(13, 15, 19, 0.72), 0 0 14px rgba(125, 218, 201, 0.65); }
 .jaw-node:hover, .jaw-node:focus-visible { z-index: 1; outline: 2px solid #fff0cf; outline-offset: 4px; }
 .jaw-node:active { transform: translate(-50%, -50%) scale(1.12); }
 .jaw-node:disabled { cursor: not-allowed; opacity: 0.42; }
@@ -213,6 +214,10 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
 .level-options { display: grid; gap: 6px; margin-top: 13px; }
 .level-option { display: flex; align-items: center; min-height: 48px; gap: 10px; padding: 7px 10px; border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 4px; background: rgba(255, 255, 255, 0.03); color: #eee7df; text-align: left; cursor: pointer; }
 .level-option:hover, .level-option.is-selected { border-color: rgba(255, 197, 126, 0.48); background: rgba(201, 129, 68, 0.13); }
+.level-option.is-locked, .level-option:disabled { border-color: rgba(255, 255, 255, 0.045); background: rgba(255, 255, 255, 0.015); color: #969096; cursor: not-allowed; }
+.level-option.is-locked .level-symbol { border-color: rgba(180, 178, 183, 0.12); color: #77747b; }
+.level-option.is-locked .level-details small { color: #a17c63; }
+.level-option:disabled:hover { border-color: rgba(255, 255, 255, 0.045); background: rgba(255, 255, 255, 0.015); }
 .level-symbol { display: grid; width: 28px; height: 28px; place-items: center; border: 1px solid rgba(226, 184, 132, 0.2); border-radius: 50%; color: #d7a46a; font: 12px Georgia, serif; }
 .level-details { display: grid; flex: 1; gap: 3px; }
 .level-details strong { font-size: 11px; font-weight: 600; }

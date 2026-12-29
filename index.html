@@ -22,7 +22,7 @@
         <div class="game-topbar">
           <div class="game-name">
             <span class="live-dot" aria-hidden="true"></span>
-            <span>THE OLD FORGE</span>
+            <span id="workshop-room-label">BEGINNER WORKSHOP</span>
           </div>
           <div class="topbar-hint" id="control-hint">ADJUST ← → · RECORD ENTER</div>
         </div>
@@ -67,6 +67,9 @@
             <button class="jaw-node jaw-node-movable" id="movable-jaw-node" type="button" role="slider" aria-label="Movable jaw" aria-orientation="horizontal" aria-valuemin="18" aria-valuemax="60" aria-valuenow="30" data-jaw="moving">
               <span class="sr-only">Movable jaw control</span>
             </button>
+            <button class="jaw-node jaw-node-fine" id="fine-adjust-node" type="button" role="slider" aria-label="Fine adjuster" aria-orientation="horizontal" aria-valuemin="18" aria-valuemax="60" aria-valuenow="30" data-jaw="fine" hidden>
+              <span class="sr-only">Fine adjuster control</span>
+            </button>
           </div>
           <section class="game-overlay" id="game-overlay" aria-label="Game menu">
             <div class="menu-panel" id="menu-panel">
@@ -110,26 +113,26 @@
               <section class="menu-screen" id="levels-menu" aria-labelledby="levels-title" hidden>
                 <p class="eyebrow">CHOOSE YOUR CHALLENGE</p>
                 <h2 id="levels-title">Pick a heat.</h2>
-                <p class="menu-copy">Pick a workshop objective. Beginner mode uses five simple parts and no active hazards.</p>
+                <p class="menu-copy">Work through the campaign in order. Each completed workshop unlocks the next.</p>
                 <div class="level-options" role="group" aria-label="Forge difficulty">
                   <button class="level-option is-selected" type="button" data-level="beginner" aria-pressed="true">
-                    <span class="level-symbol" aria-hidden="true">0</span>
-                    <span class="level-details"><strong>Beginner Workshop</strong><small>180 seconds · ±1.00 mm · 5 simple parts · no hazards</small></span>
-                    <span class="level-check" aria-hidden="true">✓</span>
-                  </button>
-                  <button class="level-option" type="button" data-level="cellar" aria-pressed="false">
                     <span class="level-symbol" aria-hidden="true">Ⅰ</span>
-                    <span class="level-details"><strong>Coal Cellar</strong><small>90 seconds · ±0.60 mm · 10 parts</small></span>
+                    <span class="level-details"><strong>Level 1 · Beginner Workshop</strong><small>180 seconds · ±1.00 mm · 5 simple parts</small></span>
                     <span class="level-check" aria-hidden="true">✓</span>
                   </button>
-                  <button class="level-option" type="button" data-level="forge" aria-pressed="false">
+                  <button class="level-option is-locked" type="button" data-level="cellar" aria-pressed="false" aria-disabled="true" disabled>
                     <span class="level-symbol" aria-hidden="true">Ⅱ</span>
-                    <span class="level-details"><strong>The Old Forge</strong><small>75 seconds · ±0.30 mm · 10 parts</small></span>
+                    <span class="level-details"><strong>Level 2 · Advanced Blacksmith</strong><small>LOCKED · Complete Level 1 to unlock</small></span>
                     <span class="level-check" aria-hidden="true">✓</span>
                   </button>
-                  <button class="level-option" type="button" data-level="furnace" aria-pressed="false">
+                  <button class="level-option is-locked" type="button" data-level="forge" aria-pressed="false" aria-disabled="true" disabled>
                     <span class="level-symbol" aria-hidden="true">Ⅲ</span>
-                    <span class="level-details"><strong>Furnace Depths</strong><small>60 seconds · ±0.15 mm · 10 parts</small></span>
+                    <span class="level-details"><strong>Level 3 · The Old Forge</strong><small>LOCKED · Complete Level 2 to unlock</small></span>
+                    <span class="level-check" aria-hidden="true">✓</span>
+                  </button>
+                  <button class="level-option is-locked" type="button" data-level="furnace" aria-pressed="false" aria-disabled="true" disabled>
+                    <span class="level-symbol" aria-hidden="true">Ⅳ</span>
+                    <span class="level-details"><strong>Level 4 · Furnace Depths</strong><small>LOCKED · Complete Level 3 to unlock</small></span>
                     <span class="level-check" aria-hidden="true">✓</span>
                   </button>
                 </div>
@@ -141,9 +144,9 @@
                 <p class="eyebrow">LEARN BY DOING</p>
                 <h2 id="instructions-title">Learn the caliper.</h2>
                 <div class="instruction-list">
-                  <div><span class="instruction-number">01</span><p><strong>Measure with two jaws</strong><small>In Beginner Workshop, use the two caliper nodes to set each of five simple round or flat parts to its target. The roomy ±1.00 mm tolerance gives you space to learn.</small></p></div>
+                  <div><span class="instruction-number">01</span><p><strong>Measure with the caliper nodes</strong><small>Set each part to its target with the two jaw nodes. The advanced blacksmith room adds a third fine-adjuster node for precise settings.</small></p></div>
                   <div><span class="instruction-number">02</span><p><strong>Record your reading</strong><small>Press Enter or select Record Measurement. Correct fits earn points.</small></p></div>
-                  <div><span class="instruction-number">03</span><p><strong>Sort every workpiece</strong><small>After measuring, drag the piece into the matching Correct Size, Undersized, or Oversized bin. Use ← / → then Enter, or press 1, 2, or 3. Wrong bins cost points. Sort all five parts to complete the beginner objective; advanced levels use 10.</small></p></div>
+                  <div><span class="instruction-number">03</span><p><strong>Sort every workpiece</strong><small>After measuring, drag the piece into the matching Correct Size, Undersized, or Oversized bin. Use ← / → then Enter, or press 1, 2, or 3. Wrong bins cost points. Complete each workshop to unlock the next.</small></p></div>
                 </div>
                 <button class="menu-button menu-button-primary tutorial-launch" type="button" data-menu-action="start-tutorial">
                   <span class="menu-button-icon" aria-hidden="true">▶</span>

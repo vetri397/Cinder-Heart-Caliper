@@ -25,7 +25,12 @@
     Object.freeze({ id: "hex", name: "HEX STOCK" }),
     Object.freeze({ id: "billet", name: "FORGED BILLET" }),
     Object.freeze({ id: "rail", name: "T-RAIL" }),
+    Object.freeze({ id: "gear", name: "GEAR BLANK" }),
+    Object.freeze({ id: "bracket", name: "L-BRACKET" }),
+    Object.freeze({ id: "channel", name: "U-CHANNEL" }),
+    Object.freeze({ id: "link", name: "CHAIN LINK" }),
   ]);
+  const ADVANCED_SHAPES = Object.freeze(PART_SHAPES.map((shape) => shape.id).filter((id) => id !== "round" && id !== "flat"));
   const LEVELS = Object.freeze({
     beginner: Object.freeze({
       label: "BEGINNER WORKSHOP",
@@ -41,43 +46,52 @@
       shapes: Object.freeze(["round", "flat"]),
     }),
     cellar: Object.freeze({
-      label: "COAL CELLAR",
-      tolerance: 0.6,
-      duration: 90,
-      cinders: 2,
-      speed: 0.72,
-      partLimit: 10,
-      targetMin: 10,
-      targetMax: 32,
-      startingError: 2.5,
-      sortPenalty: SORT_MISTAKE_PENALTY,
-      shapes: Object.freeze(["round", "flat", "hex", "billet", "rail"]),
-    }),
-    forge: Object.freeze({
-      label: "THE OLD FORGE",
-      tolerance: 0.3,
-      duration: 75,
+      label: "ADVANCED BLACKSMITH",
+      tolerance: 0.25,
+      duration: 120,
       cinders: 4,
       speed: 1,
       partLimit: 10,
-      targetMin: 10,
-      targetMax: 32,
+      targetMin: 12,
+      targetMax: 24,
       startingError: 2.5,
-      sortPenalty: SORT_MISTAKE_PENALTY,
-      shapes: Object.freeze(["round", "flat", "hex", "billet", "rail"]),
+      sortPenalty: 35,
+      shapes: ADVANCED_SHAPES,
+      fineAdjuster: true,
+      complexSort: true,
+      advancedRoom: true,
+    }),
+    forge: Object.freeze({
+      label: "THE OLD FORGE",
+      tolerance: 0.15,
+      duration: 90,
+      cinders: 4,
+      speed: 1.08,
+      partLimit: 12,
+      targetMin: 10,
+      targetMax: 24,
+      startingError: 2.5,
+      sortPenalty: 35,
+      shapes: ADVANCED_SHAPES,
+      fineAdjuster: true,
+      complexSort: true,
+      advancedRoom: true,
     }),
     furnace: Object.freeze({
       label: "FURNACE DEPTHS",
-      tolerance: 0.15,
-      duration: 60,
+      tolerance: 0.08,
+      duration: 75,
       cinders: 6,
-      speed: 1.28,
-      partLimit: 10,
-      targetMin: 10,
-      targetMax: 32,
-      startingError: 2.5,
-      sortPenalty: SORT_MISTAKE_PENALTY,
-      shapes: Object.freeze(["round", "flat", "hex", "billet", "rail"]),
+      speed: 1.25,
+      partLimit: 15,
+      targetMin: 12,
+      targetMax: 24,
+      startingError: 3,
+      sortPenalty: 40,
+      shapes: ADVANCED_SHAPES,
+      fineAdjuster: true,
+      complexSort: true,
+      advancedRoom: true,
     }),
   });
   const STATES = Object.freeze({
@@ -99,6 +113,7 @@
   const pauseMenu = document.querySelector("#pause-menu");
   const resultsMenu = document.querySelector("#results-menu");
   const gameHud = document.querySelector("#game-hud");
+  const workshopRoomLabel = document.querySelector("#workshop-room-label");
   const hudLevel = document.querySelector("#hud-level");
   const hudScore = document.querySelector("#hud-score");
   const hudTimer = document.querySelector("#hud-timer");
@@ -117,6 +132,7 @@
   const jawControlNodes = document.querySelector("#jaw-control-nodes");
   const fixedJawNode = document.querySelector("#fixed-jaw-node");
   const movableJawNode = document.querySelector("#movable-jaw-node");
+  const fineAdjustNode = document.querySelector("#fine-adjust-node");
   const recordButton = document.querySelector("#record-button");
   const measurementFeedback = document.querySelector("#measurement-feedback");
   const feedbackCopy = document.querySelector("#feedback-copy");
@@ -173,6 +189,7 @@
       this.cinders = [];
       this.score = 0;
       this.best = this.readBest();
+      this.unlockedLevel = this.readUnlockedLevel();
       this.level = LEVELS.beginner;
       this.levelId = "beginner";
       this.timeRemaining = this.level.duration;
@@ -201,6 +218,7 @@
       this.successEffects = [];
       this.levelComplete = false;
       this.levelResults = null;
+      this.unlockSaveWarning = false;
       this.soundEnabled = true;
       this.soundVolume = 0.35;
       this.audioContext = null;
@@ -208,6 +226,7 @@
       this.resizeObserver = new ResizeObserver(() => this.resizeCanvas());
       this.resizeObserver.observe(canvas.parentElement);
       this.resizeCanvas();
+      this.updateLevelButtons();
       this.updateHud();
       this.bindEvents();
       this.seedScene();
@@ -229,6 +248,24 @@
         localStorage.setItem("emberfall-caliper-best", String(this.best));
       } catch {
         gameMessage.textContent = "Your best score is safe for this visit.";
+      }
+    }
+
+    readUnlockedLevel() {
+      try {
+        const savedLevel = Number(localStorage.getItem("emberfall-caliper-unlocked-level"));
+        return Number.isInteger(savedLevel) ? clamp(savedLevel, 1, LEVEL_ORDER.length) : 1;
+      } catch {
+        return 1;
+      }
+    }
+
+    saveUnlockedLevel() {
+      try {
+        localStorage.setItem("emberfall-caliper-unlocked-level", String(this.unlockedLevel));
+        this.unlockSaveWarning = false;
+      } catch {
+        this.unlockSaveWarning = true;
       }
     }
 
@@ -535,12 +572,23 @@
     }
 
     sortAtPoint(x, y) {
-      const zone = SORT_ZONES.find((candidate) =>
+      const zone = this.getSortingZones().find((candidate) =>
         x >= candidate.x && x <= candidate.x + candidate.width
         && y >= candidate.y && y <= candidate.y + candidate.height,
       );
       if (zone) this.sortPart(zone.id);
       else this.setFeedback("neutral", "Drop the workpiece fully inside a sorting zone.");
+    }
+
+    getSortingZones() {
+      if (!this.level.complexSort) return SORT_ZONES;
+      return SORT_ZONES.map((zone, index) => ({
+        ...zone,
+        x: 20 + index * 335,
+        y: zone.y + 12,
+        width: 260,
+        height: zone.height - 12,
+      }));
     }
 
     sortSelectedZone() {
@@ -552,7 +600,7 @@
       if (this.state !== STATES.PLAYING || !this.part || this.part.phase !== "sorting") return;
       const part = this.part;
       const classification = part.measurementStatus;
-      const zone = SORT_ZONES.find((candidate) => candidate.id === category);
+      const zone = this.getSortingZones().find((candidate) => candidate.id === category);
       if (!zone) return;
       if (this.tutorialActive) {
         if (category !== classification) {
@@ -684,17 +732,39 @@
 
     selectLevel(id) {
       if (!LEVELS[id]) return;
+      const levelNumber = LEVEL_ORDER.indexOf(id) + 1;
+      if (levelNumber > this.unlockedLevel) {
+        selectionStatus.textContent = `Locked · complete Level ${levelNumber - 1} to unlock this workshop.`;
+        this.playTone("error");
+        return;
+      }
       this.levelId = id;
       this.level = LEVELS[id];
       currentLevelLabel.textContent = this.level.label;
       const title = this.level.label.toLowerCase().replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
       selectionStatus.textContent = `${title} selected · ${this.level.partLimit} parts · ±${this.level.tolerance.toFixed(2)} mm tolerance.`;
-      for (const button of levelButtons) {
-        const selected = button.dataset.level === id;
-        button.classList.toggle("is-selected", selected);
-        button.setAttribute("aria-pressed", String(selected));
-      }
+      this.updateLevelButtons();
       this.playTone("menu");
+    }
+
+    updateLevelButtons() {
+      for (const button of levelButtons) {
+        const id = button.dataset.level;
+        const index = LEVEL_ORDER.indexOf(id);
+        const locked = index < 0 || index + 1 > this.unlockedLevel;
+        const selected = id === this.levelId;
+        const details = button.querySelector(".level-details small");
+        button.disabled = locked;
+        button.setAttribute("aria-disabled", String(locked));
+        button.classList.toggle("is-selected", selected);
+        button.classList.toggle("is-locked", locked);
+        button.setAttribute("aria-pressed", String(selected));
+        if (details && LEVELS[id]) {
+          details.textContent = locked
+            ? `LOCKED · Complete Level ${index} to unlock`
+            : `${LEVELS[id].duration} seconds · ±${LEVELS[id].tolerance.toFixed(2)} mm · ${LEVELS[id].partLimit} ${id === "beginner" ? "simple" : "complex"} parts`;
+        }
+      }
     }
 
     nextLevelId() {
@@ -959,9 +1029,12 @@
         resultsEyebrow.textContent = this.levelComplete ? "LEVEL COMPLETE" : "TIME'S UP";
         const levelNumber = LEVEL_ORDER.indexOf(this.levelId) + 1;
         resultsTitle.textContent = this.levelComplete ? `Level ${levelNumber} complete.` : `Level ${levelNumber} · Time to reforge.`;
-        resultsCopy.textContent = this.levelComplete
+        const completionCopy = this.levelComplete
           ? `${this.level.label}: ${this.completedRounds} parts sorted. ${this.mistakes} sorting ${this.mistakes === 1 ? "mistake" : "mistakes"}.`
           : `${this.level.label}: ${this.completedRounds} of ${this.level.partLimit} parts sorted before time ran out.`;
+        resultsCopy.textContent = completionCopy + (this.unlockSaveWarning
+          ? " Campaign unlocks may last only for this visit because browser storage could not save progress."
+          : "");
         earnedStars.textContent = "★".repeat(result.stars);
         emptyStars.textContent = "☆".repeat(3 - result.stars);
         resultsStars.setAttribute("aria-label", `${result.stars} out of 3 stars`);
@@ -1174,6 +1247,12 @@
       this.levelComplete = completed;
       this.levelResults = { accuracy, averageError, timeBonus, stars };
       if (completed) {
+        const nextUnlockedLevel = Math.min(LEVEL_ORDER.length, LEVEL_ORDER.indexOf(this.levelId) + 2);
+        if (nextUnlockedLevel > this.unlockedLevel) {
+          this.unlockedLevel = nextUnlockedLevel;
+          this.updateLevelButtons();
+        }
+        this.saveUnlockedLevel();
         this.successEffects.push({
           x: WIDTH / 2,
           y: HEIGHT / 2,
@@ -1192,6 +1271,7 @@
 
     updateHud() {
       hudLevel.textContent = this.level.label;
+      workshopRoomLabel.textContent = this.level.label;
       hudScore.textContent = this.score < 0
         ? `-${String(Math.abs(this.score)).padStart(3, "0")}`
         : String(this.score).padStart(4, "0");
@@ -1230,6 +1310,12 @@
         this.fixedJawPosition + MIN_WIDTH,
         Math.min(MAX_SCALE_MM, this.fixedJawPosition + MAX_WIDTH),
       );
+      this.positionJawNode(
+        fineAdjustNode, this.movableJawPosition, "Fine adjuster",
+        this.fixedJawPosition + MIN_WIDTH,
+        Math.min(MAX_SCALE_MM, this.fixedJawPosition + MAX_WIDTH),
+        263,
+      );
       const hasReadyPart = this.state === STATES.PLAYING && !this.roundFeedback && this.part && this.part.phase === "ready";
       const canAdjustJaw = hasReadyPart && (!this.tutorialActive || this.tutorialStep === 0);
       const canRecord = hasReadyPart && (!this.tutorialActive || this.tutorialStep === 1);
@@ -1237,6 +1323,8 @@
       measurementInput.disabled = !canAdjustJaw;
       fixedJawNode.disabled = !canAdjustJaw;
       movableJawNode.disabled = !canAdjustJaw;
+      fineAdjustNode.hidden = !this.level.fineAdjuster;
+      fineAdjustNode.disabled = !canAdjustJaw || !this.level.fineAdjuster;
       jawControlNodes.hidden = !canAdjustJaw;
       canvas.setAttribute(
         "aria-label",
@@ -1252,10 +1340,10 @@
       bestDisplay.textContent = String(this.best).padStart(2, "0");
     }
 
-    positionJawNode(node, position, label, minimum, maximum) {
+    positionJawNode(node, position, label, minimum, maximum, top = 291) {
       const x = CALIPER_ORIGIN_X + position * PIXELS_PER_MM;
       node.style.left = `${(x / WIDTH) * 100}%`;
-      node.style.top = `${(291 / HEIGHT) * 100}%`;
+      node.style.top = `${(top / HEIGHT) * 100}%`;
       node.setAttribute("aria-valuemin", minimum.toFixed(1));
       node.setAttribute("aria-valuemax", maximum.toFixed(1));
       node.setAttribute("aria-valuenow", position.toFixed(1));
@@ -1277,6 +1365,99 @@
       this.drawCinders(time);
       this.drawCaliper(time);
       this.drawSuccessEffects();
+    }
+
+    drawAdvancedRoom(time) {
+      context.save();
+      const steelWash = context.createLinearGradient(0, 42, 0, 250);
+      steelWash.addColorStop(0, "rgba(46, 68, 76, 0.24)");
+      steelWash.addColorStop(1, "rgba(20, 29, 34, 0)");
+      context.fillStyle = steelWash;
+      context.fillRect(245, 42, 690, 210);
+
+      const gantry = context.createLinearGradient(0, 54, 0, 70);
+      gantry.addColorStop(0, "#81817a");
+      gantry.addColorStop(0.35, "#45494b");
+      gantry.addColorStop(1, "#22262a");
+      context.fillStyle = gantry;
+      context.fillRect(266, 54, 654, 17);
+      context.fillStyle = "rgba(231, 207, 166, 0.5)";
+      context.fillRect(266, 54, 654, 2);
+      for (const x of [286, 440, 594, 748, 902]) {
+        context.fillStyle = "#c0a17c";
+        context.beginPath();
+        context.arc(x, 62, 2, 0, Math.PI * 2);
+        context.fill();
+      }
+
+      for (const x of [376, 590, 804]) {
+        context.strokeStyle = "rgba(164, 160, 148, 0.65)";
+        context.lineWidth = 2;
+        context.beginPath();
+        context.moveTo(x, 72);
+        for (let y = 80; y < 155; y += 10) {
+          context.lineTo(x + (y % 20 ? 3 : -3), y);
+        }
+        context.stroke();
+        context.fillStyle = "#766b5d";
+        context.fillRect(x - 9, 151, 18, 5);
+        context.fillStyle = "#c88b54";
+        context.globalAlpha = 0.55 + (Math.sin(time * 3 + x) + 1) * 0.12;
+        context.fillRect(x - 2, 156, 4, 10);
+        context.globalAlpha = 1;
+      }
+
+      for (const x of [318, 505, 692]) {
+        const beam = context.createLinearGradient(x, 0, x, 0);
+        beam.addColorStop(0, "#928e82");
+        beam.addColorStop(0.5, "#44494b");
+        beam.addColorStop(1, "#b4a58d");
+        context.fillStyle = beam;
+        context.fillRect(x, 187, 94, 5);
+        context.fillStyle = "rgba(227, 217, 195, 0.65)";
+        for (let tick = 0; tick <= 8; tick++) {
+          const tickX = x + 7 + tick * 10;
+          context.fillRect(tickX, 192, 1, tick % 4 === 0 ? 7 : 4);
+        }
+        context.fillStyle = "#383e41";
+        context.fillRect(x + 8, 199, 7, 14);
+        context.fillRect(x + 77, 199, 7, 14);
+        context.fillStyle = "#bd9065";
+        context.fillRect(x + 8, 210, 13, 3);
+        context.fillRect(x + 72, 210, 13, 3);
+        context.fillStyle = "rgba(255, 201, 130, 0.55)";
+        context.fillRect(x + 47, 184, 10, 3);
+      }
+
+      context.save();
+      context.translate(868, 150);
+      context.rotate(Math.sin(time * 0.25) * 0.025);
+      context.fillStyle = "#46494a";
+      context.strokeStyle = "rgba(220, 194, 156, 0.55)";
+      context.lineWidth = 2;
+      context.beginPath();
+      for (let tooth = 0; tooth < 32; tooth++) {
+        const angle = tooth * Math.PI / 16;
+        const radius = tooth % 4 < 2 ? 37 : 30;
+        const x = Math.cos(angle) * radius;
+        const y = Math.sin(angle) * radius;
+        if (tooth === 0) context.moveTo(x, y);
+        else context.lineTo(x, y);
+      }
+      context.closePath();
+      context.fill();
+      context.stroke();
+      context.fillStyle = "#24292d";
+      context.beginPath();
+      context.arc(0, 0, 17, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = "#b18b62";
+      context.lineWidth = 3;
+      context.beginPath();
+      context.arc(0, 0, 8, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+      context.restore();
     }
 
     drawSuccessEffects() {
@@ -1435,6 +1616,22 @@
       context.textAlign = "left";
       context.fillText("MAIN SCALE · 1 mm", scaleLeft, 253);
       context.fillText("VERNIER · 0.1 mm", movableJaw, 345);
+      if (this.level.fineAdjuster) {
+        const wheel = context.createRadialGradient(movableJaw - 2, 265, 1, movableJaw, 268, 11);
+        wheel.addColorStop(0, "#c5ebe0");
+        wheel.addColorStop(0.35, "#628b83");
+        wheel.addColorStop(1, "#2c4548");
+        context.fillStyle = wheel;
+        context.strokeStyle = "#b0dbcd";
+        context.lineWidth = 1.5;
+        context.beginPath();
+        context.arc(movableJaw, 268, 8, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+        context.fillStyle = "rgba(210, 235, 221, 0.85)";
+        context.font = "7px Consolas, monospace";
+        context.fillText("FINE ADJ.", movableJaw + 12, 271);
+      }
       context.fillStyle = "#c2a17b";
       context.font = "8px Consolas, monospace";
       context.fillText(`MSR ${reading.mainScale} mm  +  VSR ${reading.vernierDivision} × 0.1 mm`, scaleLeft, 363);
@@ -1456,6 +1653,10 @@
           hex: ["#e6d4ad", "#8a7962", "#34373b"],
           billet: ["#f0b078", "#875541", "#302d30"],
           rail: ["#d6c8ac", "#6e706f", "#303439"],
+          gear: ["#f1c17d", "#9b6045", "#36343a"],
+          bracket: ["#d8d4c5", "#747c7a", "#34383c"],
+          channel: ["#e0c28d", "#82715c", "#31383c"],
+          link: ["#efb779", "#865b45", "#302f34"],
         }[part.shape.id];
         const metal = context.createLinearGradient(0, y, 0, y + height);
         metal.addColorStop(0, palette[0]);
@@ -1502,6 +1703,45 @@
             context.lineTo(x + width * 0.38, y + 9);
             context.lineTo(x + 7, y + 9);
             break;
+          case "gear":
+            for (let point = 0; point < 32; point++) {
+              const angle = (point / 32) * Math.PI * 2;
+              const radius = point % 4 < 2 ? 1 : 0.83;
+              const pointX = x + width / 2 + Math.cos(angle) * width * 0.48 * radius;
+              const pointY = y + height / 2 + Math.sin(angle) * height * 0.48 * radius;
+              if (point === 0) context.moveTo(pointX, pointY);
+              else context.lineTo(pointX, pointY);
+            }
+            break;
+          case "bracket":
+            context.moveTo(x, y);
+            context.lineTo(x + width, y);
+            context.lineTo(x + width, y + height * 0.36);
+            context.lineTo(x + width * 0.37, y + height * 0.36);
+            context.lineTo(x + width * 0.37, y + height);
+            context.lineTo(x, y + height);
+            break;
+          case "channel":
+            context.moveTo(x, y);
+            context.lineTo(x + width, y);
+            context.lineTo(x + width, y + height);
+            context.lineTo(x + width * 0.78, y + height);
+            context.lineTo(x + width * 0.78, y + 11);
+            context.lineTo(x + width * 0.22, y + 11);
+            context.lineTo(x + width * 0.22, y + height);
+            context.lineTo(x, y + height);
+            break;
+          case "link": {
+            const endRadius = Math.min(height * 0.48, width * 0.18);
+            context.moveTo(x + endRadius, y);
+            context.lineTo(x + width - endRadius, y);
+            context.quadraticCurveTo(x + width, y, x + width, y + height / 2);
+            context.quadraticCurveTo(x + width, y + height, x + width - endRadius, y + height);
+            context.lineTo(x + endRadius, y + height);
+            context.quadraticCurveTo(x, y + height, x, y + height / 2);
+            context.quadraticCurveTo(x, y, x + endRadius, y);
+            break;
+          }
           default:
             context.moveTo(x + 5, y);
             context.lineTo(x + width - 5, y);
@@ -1536,9 +1776,16 @@
       context.textAlign = "center";
       context.fillStyle = "#f0c995";
       context.font = "bold 10px Consolas, monospace";
-      context.fillText("DRAG TO BIN  ·  1–3 SORT  ·  ← → SELECT + ENTER", WIDTH / 2, 396);
-      for (let index = 0; index < SORT_ZONES.length; index++) {
-        const zone = SORT_ZONES[index];
+      context.fillText(
+        this.level.complexSort
+          ? "PRECISION BINS  ·  DROP THE PART INSIDE THE RAISED RIM"
+          : "DRAG TO BIN  ·  1–3 SORT  ·  ← → SELECT + ENTER",
+        WIDTH / 2,
+        this.level.complexSort ? 407 : 396,
+      );
+      const zones = this.getSortingZones();
+      for (let index = 0; index < zones.length; index++) {
+        const zone = zones[index];
         const selected = index === this.selectedSortZone;
         const gradient = context.createLinearGradient(0, zone.y, 0, zone.y + zone.height);
         gradient.addColorStop(0, selected ? "#65513d" : "#3c3b3d");
@@ -1557,6 +1804,16 @@
 
         context.fillStyle = "rgba(14, 16, 20, 0.8)";
         context.fillRect(zone.x + 12, zone.y + 9, zone.width - 24, 2);
+        if (this.level.complexSort) {
+          context.strokeStyle = "rgba(224, 182, 130, 0.32)";
+          context.lineWidth = 1;
+          context.beginPath();
+          context.moveTo(zone.x + 15, zone.y + 13);
+          context.lineTo(zone.x + 15, zone.y + 24);
+          context.moveTo(zone.x + zone.width - 15, zone.y + 13);
+          context.lineTo(zone.x + zone.width - 15, zone.y + 24);
+          context.stroke();
+        }
         context.fillStyle = selected ? "#ffe0b6" : "#c1b8ac";
         context.font = "bold 13px Consolas, monospace";
         context.fillText(zone.label, zone.x + zone.width / 2, zone.y + 53);
@@ -1588,6 +1845,7 @@
       this.drawBellows(time);
       this.drawAnvil();
       this.drawForgeLight(time);
+      if (this.level.advancedRoom) this.drawAdvancedRoom(time);
 
       context.save();
       context.globalAlpha = 0.2;
