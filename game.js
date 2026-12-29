@@ -101,6 +101,7 @@
   const hudTimer = document.querySelector("#hud-timer");
   const hudTimerGroup = document.querySelector(".hud-timer");
   const roundProgress = document.querySelector("#round-progress");
+  const progressTitle = document.querySelector("#progress-title");
   const progressLabel = document.querySelector("#progress-label");
   const targetWidthDisplay = document.querySelector("#target-width");
   const targetRangeDisplay = document.querySelector("#target-range");
@@ -117,6 +118,14 @@
   const measurementFeedback = document.querySelector("#measurement-feedback");
   const feedbackCopy = document.querySelector("#feedback-copy");
   const feedbackMark = measurementFeedback.querySelector(".feedback-mark");
+  const tutorialGuide = document.querySelector("#tutorial-guide");
+  const tutorialStepCount = document.querySelector("#tutorial-step-count");
+  const tutorialStepTitle = document.querySelector("#tutorial-step-title");
+  const tutorialStepCopy = document.querySelector("#tutorial-step-copy");
+  const tutorialReading = document.querySelector("#tutorial-reading");
+  const tutorialAction = document.querySelector("#tutorial-action");
+  const tutorialSkip = document.querySelector("#tutorial-skip");
+  const tutorialStart = document.querySelector("#tutorial-start");
   const menuEyebrow = mainMenu.querySelector(".eyebrow");
   const menuTitle = document.querySelector("#menu-title");
   const menuCopy = document.querySelector("#menu-copy");
@@ -162,6 +171,9 @@
       this.lastPartShape = -1;
       this.roundFeedback = false;
       this.feedbackTimer = 0;
+      this.tutorialActive = false;
+      this.tutorialStep = 0;
+      this.tutorialPreviousLevel = null;
       this.soundEnabled = true;
       this.soundVolume = 0.35;
       this.audioContext = null;
@@ -251,6 +263,9 @@
           case "instructions":
             this.openMenu("instructions", button);
             break;
+          case "start-tutorial":
+            this.startTutorial();
+            break;
           case "settings":
             this.openMenu("settings", button);
             break;
@@ -268,6 +283,9 @@
             break;
         }
       });
+      tutorialAction.addEventListener("click", () => this.advanceTutorial());
+      tutorialSkip.addEventListener("click", () => this.skipTutorial());
+      tutorialStart.addEventListener("click", () => this.start());
       soundToggle.addEventListener("click", () => this.toggleSound());
       soundVolume.addEventListener("input", () => {
         this.soundVolume = Number(soundVolume.value) / 100;
@@ -303,7 +321,8 @@
           if (key === "enter" || key === " ") {
             if (document.activeElement.tagName !== "BUTTON") {
               event.preventDefault();
-              if (this.part && this.part.phase === "sorting") this.sortSelectedZone();
+              if (this.tutorialActive && this.tutorialStep === 0) this.advanceTutorial();
+              else if (this.part && this.part.phase === "sorting") this.sortSelectedZone();
               else this.submitMeasurement();
             }
             return;
@@ -387,6 +406,11 @@
     }
 
     showTitleMenu() {
+      if (this.tutorialPreviousLevel) this.level = this.tutorialPreviousLevel;
+      this.tutorialPreviousLevel = null;
+      this.tutorialActive = false;
+      this.tutorialStep = 0;
+      this.updateTutorialGuide();
       this.setState(STATES.TITLE);
       document.querySelector("#menu-play").focus({ preventScroll: true });
     }
@@ -489,6 +513,34 @@
       const classification = part.measurementStatus;
       const zone = SORT_ZONES.find((candidate) => candidate.id === category);
       if (!zone) return;
+      if (this.tutorialActive) {
+        if (category !== classification) {
+          part.x = part.targetX;
+          part.y = 328;
+          const expectedZone = SORT_ZONES.find((candidate) => candidate.id === classification);
+          this.setFeedback(
+            "neutral",
+            `Try again: this sample belongs in ${expectedZone ? expectedZone.label.toLowerCase() : classification}. No points are lost in the tutorial.`,
+            classification,
+          );
+          return;
+        }
+        part.phase = "sorted";
+        part.sortElapsed = 0;
+        part.sortStartX = part.x;
+        part.sortStartY = part.y;
+        part.sortTargetX = clamp(zone.x + zone.width / 2 - part.width / 2, 0, WIDTH - part.width);
+        part.sortTargetY = zone.y + zone.height - 43;
+        this.departingParts.push(part);
+        this.part = null;
+        this.tutorialStep = 3;
+        this.setFeedback("success", "Tutorial complete. Start a fresh game when you’re ready.", classification);
+        this.updateTutorialGuide();
+        this.updateHud();
+        tutorialStart.focus({ preventScroll: true });
+        this.playTone("correct");
+        return;
+      }
       if (category !== classification) {
         this.score -= this.level.sortPenalty;
         this.mistakes += 1;
@@ -557,6 +609,7 @@
 
     updateMeasurement() {
       this.measuredWidth = this.readMeasurement().value;
+      if (this.tutorialActive) this.updateTutorialGuide();
     }
 
     readMeasurement() {
@@ -641,7 +694,127 @@
       for (let i = 0; i < this.level.cinders; i++) this.spawnCinder();
     }
 
+    startTutorial() {
+      this.tutorialPreviousLevel = this.level;
+      this.tutorialActive = true;
+      this.tutorialStep = 0;
+      this.level = LEVELS.beginner;
+      this.score = 0;
+      this.timeRemaining = this.level.duration;
+      this.completedRounds = 0;
+      this.mistakes = 0;
+      this.roundFeedback = false;
+      this.feedbackTimer = 0;
+      this.fixedJawPosition = 10;
+      this.movableJawPosition = 26;
+      this.partSequence = 1;
+      this.lastPartShape = 0;
+      this.departingParts = [];
+      this.selectedSortZone = 0;
+      this.seedScene();
+      const targetX = CALIPER_ORIGIN_X + this.fixedJawPosition * PIXELS_PER_MM + 5;
+      this.targetWidth = 20;
+      this.part = {
+        shape: PART_SHAPES.find((shape) => shape.id === "round"),
+        targetWidth: 20,
+        width: 20 * PIXELS_PER_MM - 10,
+        x: targetX,
+        y: 328,
+        targetX,
+        speed: 0,
+        initialMeasurement: 16,
+        phase: "ready",
+      };
+      this.updateMeasurement();
+      this.setState(STATES.PLAYING);
+      this.setFeedback("neutral", "Tutorial sample ready: a 20.0 mm round bar.");
+      this.updateTutorialGuide();
+      canvas.focus({ preventScroll: true });
+      this.playTone("start");
+      gameMessage.textContent = "Tutorial sample · 20.0 mm target.";
+    }
+
+    updateTutorialGuide() {
+      const active = this.tutorialActive && this.state === STATES.PLAYING;
+      tutorialGuide.hidden = !active;
+      for (const element of [fixedJawNode, movableJawNode, measurementInput, measuredWidthDisplay, measurementOutput, recordButton]) {
+        element.classList.toggle("tutorial-highlight", false);
+      }
+      if (!active) return;
+
+      const steps = [
+        {
+          count: "TUTORIAL · STEP 1 OF 3",
+          title: "Adjust the movable jaw.",
+          copy: "This round bar has a 20.0 mm target. Drag the glowing jaw, use ← / →, or adjust the aperture slider until the reading is exactly 20.0 mm.",
+        },
+        {
+          count: "TUTORIAL · STEP 2 OF 3",
+          title: "Read the main and vernier scales.",
+          copy: "The main scale gives whole millimeters. The vernier adds tenths. Read the highlighted result, then record this sample measurement.",
+        },
+        {
+          count: "TUTORIAL · STEP 3 OF 3",
+          title: "Sort the measured part.",
+          copy: "20.0 mm is correct for this 20.0 mm target. In other orders, a smaller reading is undersized and a larger reading is oversized. Drag this bar into Correct Size, or press 1.",
+        },
+        {
+          count: "TUTORIAL COMPLETE",
+          title: "Ready for the workshop?",
+          copy: "You adjusted both jaws, read the vernier, and sorted a sample. Start a fresh game at your selected level whenever you’re ready.",
+        },
+      ];
+      const step = steps[this.tutorialStep];
+      tutorialStepCount.textContent = step.count;
+      tutorialStepTitle.textContent = step.title;
+      tutorialStepCopy.textContent = step.copy;
+
+      const reading = this.readMeasurement();
+      tutorialReading.textContent = this.tutorialStep === 2
+        ? "20.0 mm → CORRECT  ·  18.5 mm → UNDERSIZED  ·  21.5 mm → OVERSIZED"
+        : `MAIN SCALE ${reading.mainScale} mm + VERNIER ${reading.vernierDivision} × 0.1 mm = ${reading.value.toFixed(1)} mm`;
+      tutorialAction.hidden = this.tutorialStep >= 2;
+      tutorialAction.disabled = this.tutorialStep === 0 && reading.value !== 20;
+      tutorialAction.textContent = this.tutorialStep === 0 ? "Continue to scale reading" : "Record sample measurement";
+      tutorialSkip.hidden = this.tutorialStep === 3;
+      tutorialStart.hidden = this.tutorialStep !== 3;
+
+      fixedJawNode.classList.toggle("tutorial-highlight", this.tutorialStep === 0);
+      movableJawNode.classList.toggle("tutorial-highlight", this.tutorialStep === 0);
+      measurementInput.classList.toggle("tutorial-highlight", this.tutorialStep === 0);
+      measuredWidthDisplay.classList.toggle("tutorial-highlight", this.tutorialStep === 1);
+      measurementOutput.classList.toggle("tutorial-highlight", this.tutorialStep === 1);
+      recordButton.classList.toggle("tutorial-highlight", this.tutorialStep === 1);
+    }
+
+    advanceTutorial() {
+      if (!this.tutorialActive) return;
+      if (this.tutorialStep === 0) {
+        if (this.readMeasurement().value !== 20) {
+          this.setFeedback("error", "Adjust the movable jaw until the reading is exactly 20.0 mm.", "undersized");
+          return;
+        }
+        this.tutorialStep = 1;
+        this.setFeedback("neutral", "20.0 mm = 20 mm on the main scale + 0 vernier divisions.");
+        this.updateTutorialGuide();
+        this.updateHud();
+        tutorialAction.focus({ preventScroll: true });
+      } else if (this.tutorialStep === 1) {
+        this.submitMeasurement();
+      }
+    }
+
+    skipTutorial() {
+      if (!this.tutorialActive) return;
+      this.start();
+    }
+
     start() {
+      if (this.tutorialPreviousLevel) this.level = this.tutorialPreviousLevel;
+      this.tutorialPreviousLevel = null;
+      this.tutorialActive = false;
+      this.tutorialStep = 0;
+      this.updateTutorialGuide();
       this.score = 0;
       this.timeRemaining = this.level.duration;
       this.completedRounds = 0;
@@ -684,6 +857,7 @@
 
     setState(state) {
       this.state = state;
+      this.updateTutorialGuide();
       const isActive = state === STATES.PLAYING;
       if (!isActive) this.cancelPartDrag();
       overlay.classList.toggle("is-hidden", isActive);
@@ -737,7 +911,7 @@
 
     update(delta) {
       if (this.state !== STATES.PLAYING) return;
-      this.timeRemaining = Math.max(0, this.timeRemaining - delta);
+      if (!this.tutorialActive) this.timeRemaining = Math.max(0, this.timeRemaining - delta);
       for (const cinder of this.cinders) {
         cinder.x += cinder.vx * delta;
         cinder.y += cinder.vy * delta;
@@ -786,7 +960,7 @@
           return;
         }
       }
-      if (this.timeRemaining <= 0) {
+      if (!this.tutorialActive && this.timeRemaining <= 0) {
         this.finish(this.completedRounds >= this.level.partLimit);
         return;
       }
@@ -833,6 +1007,24 @@
       const tolerance = this.level.tolerance;
       const classification = this.classifyMeasurement(reading.value);
       const error = Math.abs(reading.value - targetWidth);
+      if (this.tutorialActive) {
+        if (this.tutorialStep !== 1) return;
+        if (classification !== "correct") {
+          this.setFeedback("error", "This sample should read 20.0 mm. Return to jaw adjustment and try again.", classification);
+          return;
+        }
+        this.part.measurementStatus = classification;
+        this.part.measurementPoints = 0;
+        this.part.phase = "sorting";
+        this.selectedSortZone = SORT_ZONES.findIndex((zone) => zone.id === classification);
+        this.tutorialStep = 2;
+        this.setFeedback("success", "Reading recorded: 20.0 mm is correct. Now sort the bar into Correct Size.", classification);
+        this.updateTutorialGuide();
+        this.updateHud();
+        canvas.focus({ preventScroll: true });
+        this.playTone("correct");
+        return;
+      }
       this.part.measurementStatus = classification;
       this.part.measurementPoints = 0;
       this.part.phase = "sorting";
@@ -885,15 +1077,24 @@
         : String(this.score).padStart(4, "0");
       const remainingSeconds = Math.ceil(this.timeRemaining);
       hudTimer.textContent = `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
+      hudTimerGroup.hidden = this.tutorialActive;
       hudTimerGroup.classList.toggle("is-urgent", this.timeRemaining <= 10);
-      roundProgress.max = this.level.partLimit;
-      roundProgress.setAttribute("aria-label", `Workpieces sorted: ${this.completedRounds} of ${this.level.partLimit}`);
-      roundProgress.value = this.completedRounds;
-      progressLabel.textContent = `${this.completedRounds} / ${this.level.partLimit}`;
+      const progressLimit = this.tutorialActive ? 3 : this.level.partLimit;
+      const progressValue = this.tutorialActive ? this.tutorialStep : this.completedRounds;
+      roundProgress.max = progressLimit;
+      roundProgress.setAttribute(
+        "aria-label",
+        this.tutorialActive
+          ? `Tutorial steps: ${progressValue} of ${progressLimit}`
+          : `Workpieces sorted: ${progressValue} of ${progressLimit}`,
+      );
+      roundProgress.value = progressValue;
+      progressTitle.firstChild.textContent = this.tutorialActive ? "TUTORIAL STEPS " : "PARTS SORTED ";
+      progressLabel.textContent = `${progressValue} / ${progressLimit}`;
       targetWidthDisplay.textContent = `${this.targetWidth.toFixed(1)} mm`;
       partNameDisplay.textContent = this.part
         ? `${String(this.partSequence).padStart(2, "0")} · ${this.part.shape.name}`
-        : "ORDERS COMPLETE";
+        : this.tutorialActive ? "SAMPLE SORTED" : "ORDERS COMPLETE";
       targetRangeDisplay.textContent = `${Math.max(0, this.targetWidth - this.level.tolerance).toFixed(2)}–${(this.targetWidth + this.level.tolerance).toFixed(2)} mm acceptable`;
       measuredWidthDisplay.textContent = `${this.measuredWidth.toFixed(1)} mm`;
       toleranceDisplay.textContent = `±${this.level.tolerance.toFixed(2)} mm`;
@@ -909,12 +1110,14 @@
         this.fixedJawPosition + MIN_WIDTH,
         Math.min(MAX_SCALE_MM, this.fixedJawPosition + MAX_WIDTH),
       );
-      const canMeasure = this.state === STATES.PLAYING && !this.roundFeedback && this.part && this.part.phase === "ready";
-      recordButton.disabled = !canMeasure;
-      measurementInput.disabled = !canMeasure;
-      fixedJawNode.disabled = !canMeasure;
-      movableJawNode.disabled = !canMeasure;
-      jawControlNodes.hidden = !canMeasure;
+      const hasReadyPart = this.state === STATES.PLAYING && !this.roundFeedback && this.part && this.part.phase === "ready";
+      const canAdjustJaw = hasReadyPart && (!this.tutorialActive || this.tutorialStep === 0);
+      const canRecord = hasReadyPart && (!this.tutorialActive || this.tutorialStep === 1);
+      recordButton.disabled = !canRecord;
+      measurementInput.disabled = !canAdjustJaw;
+      fixedJawNode.disabled = !canAdjustJaw;
+      movableJawNode.disabled = !canAdjustJaw;
+      jawControlNodes.hidden = !canAdjustJaw;
       canvas.setAttribute(
         "aria-label",
         this.part && this.part.phase === "sorting"
@@ -923,7 +1126,9 @@
       );
       controlHint.textContent = this.part && this.part.phase === "sorting"
         ? "SORT · 1–3"
-        : "ADJUST ← → · RECORD ENTER";
+        : this.tutorialActive && this.tutorialStep === 0
+          ? "TUTORIAL · ADJUST TO 20.0 mm"
+          : "ADJUST ← → · RECORD ENTER";
       bestDisplay.textContent = String(this.best).padStart(2, "0");
     }
 

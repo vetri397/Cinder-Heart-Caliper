@@ -121,6 +121,7 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
 .hud-stat > strong { font-size: 15px; }
 .hud-timer > strong { color: #ffd69b; }
 .hud-timer.is-urgent > strong { color: #ff826e; animation: timer-pulse 650ms ease-in-out infinite alternate; }
+.hud-timer[hidden] { display: none; }
 @keyframes timer-pulse { to { opacity: 0.55; } }
 .hud-progress { gap: 6px; }
 .hud-progress .hud-label { display: flex; justify-content: space-between; gap: 5px; }
@@ -245,6 +246,34 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
 .footer-control span { font-size: 9px; }
 .footer-control:hover { color: #f3d5ae; border-color: rgba(255, 208, 152, 0.4); }
 .footer-control[hidden] { display: none; }
+.tutorial-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px 18px;
+  border-top: 1px solid rgba(255, 201, 130, 0.32);
+  background: linear-gradient(105deg, rgba(49, 39, 34, 0.98), rgba(25, 27, 33, 0.98));
+}
+.tutorial-guide[hidden] { display: none; }
+.tutorial-guide-copy { min-width: 0; }
+.tutorial-guide-copy .eyebrow { margin-bottom: 5px; }
+.tutorial-guide-copy h2 { margin: 0; color: #f4e9d9; font: 500 19px Georgia, serif; }
+.tutorial-step-copy { margin: 5px 0; color: #c0b8b1; font-size: 11px; line-height: 1.5; }
+.tutorial-reading { margin: 0; color: #f0c995; font: 10px Consolas, "Courier New", monospace; }
+.tutorial-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+.tutorial-actions .record-button { min-width: 145px; }
+.tutorial-actions .back-button { white-space: nowrap; }
+.tutorial-highlight {
+  z-index: 4;
+  outline: 2px solid #fff0cf !important;
+  outline-offset: 4px;
+  box-shadow: 0 0 0 5px rgba(255, 201, 130, 0.24), 0 0 20px rgba(255, 178, 99, 0.8) !important;
+  animation: tutorial-pulse 900ms ease-in-out infinite alternate;
+}
+@keyframes tutorial-pulse {
+  to { outline-color: #ffc982; box-shadow: 0 0 0 7px rgba(255, 201, 130, 0.15), 0 0 25px rgba(255, 178, 99, 0.95); }
+}
 .page-note { margin: 18px 0 0; color: #898693; text-align: center; font-size: 10px; }
 .page-note span { color: #5d5c69; }
 
@@ -255,6 +284,13 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
   .game-topbar { height: 40px; padding: 0 12px; }
   .topbar-hint { font-size: 8px; }
   .game-footer { min-height: 45px; gap: 6px; padding: 0 8px; }
+  .tutorial-guide { align-items: stretch; flex-direction: column; gap: 9px; padding: 10px 12px; }
+  .tutorial-guide-copy h2 { font-size: 17px; }
+  .tutorial-step-copy { font-size: 10px; }
+  .tutorial-reading { font-size: 9px; line-height: 1.45; }
+  .tutorial-actions { flex-wrap: wrap; }
+  .tutorial-actions .record-button { flex: 1; }
+  .tutorial-actions .back-button { flex: 1; justify-content: center; }
   .game-message { display: none; }
   .footer-controls { gap: 3px; }
   .footer-control { min-height: 27px; padding: 3px 5px; font-size: 10px; }
