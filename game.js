@@ -24,11 +24,59 @@
     Object.freeze({ id: "billet", name: "FORGED BILLET" }),
     Object.freeze({ id: "rail", name: "T-RAIL" }),
   ]);
-  const ROUND_COUNT = 10;
   const LEVELS = Object.freeze({
-    cellar: Object.freeze({ label: "COAL CELLAR", tolerance: 0.6, duration: 90, cinders: 2, speed: 0.72 }),
-    forge: Object.freeze({ label: "THE OLD FORGE", tolerance: 0.3, duration: 75, cinders: 4, speed: 1 }),
-    furnace: Object.freeze({ label: "FURNACE DEPTHS", tolerance: 0.15, duration: 60, cinders: 6, speed: 1.28 }),
+    beginner: Object.freeze({
+      label: "BEGINNER WORKSHOP",
+      tolerance: 1,
+      duration: 180,
+      cinders: 0,
+      speed: 0.65,
+      partLimit: 5,
+      targetMin: 10,
+      targetMax: 24,
+      startingError: 1.2,
+      sortPenalty: 10,
+      shapes: Object.freeze(["round", "flat"]),
+    }),
+    cellar: Object.freeze({
+      label: "COAL CELLAR",
+      tolerance: 0.6,
+      duration: 90,
+      cinders: 2,
+      speed: 0.72,
+      partLimit: 10,
+      targetMin: 10,
+      targetMax: 32,
+      startingError: 2.5,
+      sortPenalty: SORT_MISTAKE_PENALTY,
+      shapes: Object.freeze(["round", "flat", "hex", "billet", "rail"]),
+    }),
+    forge: Object.freeze({
+      label: "THE OLD FORGE",
+      tolerance: 0.3,
+      duration: 75,
+      cinders: 4,
+      speed: 1,
+      partLimit: 10,
+      targetMin: 10,
+      targetMax: 32,
+      startingError: 2.5,
+      sortPenalty: SORT_MISTAKE_PENALTY,
+      shapes: Object.freeze(["round", "flat", "hex", "billet", "rail"]),
+    }),
+    furnace: Object.freeze({
+      label: "FURNACE DEPTHS",
+      tolerance: 0.15,
+      duration: 60,
+      cinders: 6,
+      speed: 1.28,
+      partLimit: 10,
+      targetMin: 10,
+      targetMax: 32,
+      startingError: 2.5,
+      sortPenalty: SORT_MISTAKE_PENALTY,
+      shapes: Object.freeze(["round", "flat", "hex", "billet", "rail"]),
+    }),
   });
   const STATES = Object.freeze({
     TITLE: "title",
@@ -97,7 +145,7 @@
       this.cinders = [];
       this.score = 0;
       this.best = this.readBest();
-      this.level = LEVELS.forge;
+      this.level = LEVELS.beginner;
       this.timeRemaining = this.level.duration;
       this.completedRounds = 0;
       this.mistakes = 0;
@@ -442,14 +490,14 @@
       const zone = SORT_ZONES.find((candidate) => candidate.id === category);
       if (!zone) return;
       if (category !== classification) {
-        this.score -= SORT_MISTAKE_PENALTY;
+        this.score -= this.level.sortPenalty;
         this.mistakes += 1;
         part.x = part.targetX;
         part.y = 328;
         const expectedZone = SORT_ZONES.find((zone) => zone.id === classification);
         this.setFeedback(
           "error",
-          `Wrong bin — this reading is ${expectedZone ? expectedZone.label.toLowerCase() : classification}. -${SORT_MISTAKE_PENALTY} points. Try the correct zone.`,
+          `Wrong bin — this reading is ${expectedZone ? expectedZone.label.toLowerCase() : classification}. -${this.level.sortPenalty} points. Try the correct zone.`,
           classification,
         );
         this.playTone("error");
@@ -470,7 +518,7 @@
       this.completedRounds += 1;
       this.best = Math.max(this.best, this.score);
       this.saveBest();
-      this.roundFeedback = this.completedRounds >= ROUND_COUNT;
+      this.roundFeedback = this.completedRounds >= this.level.partLimit;
       if (this.roundFeedback) this.feedbackTimer = 0.9;
       else this.createPart();
       this.setFeedback(
@@ -539,7 +587,7 @@
       this.level = LEVELS[id];
       currentLevelLabel.textContent = this.level.label;
       const title = this.level.label.toLowerCase().replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
-      selectionStatus.textContent = `${title} selected.`;
+      selectionStatus.textContent = `${title} selected · ${this.level.partLimit} parts · ±${this.level.tolerance.toFixed(2)} mm tolerance.`;
       for (const button of levelButtons) {
         const selected = button.dataset.level === id;
         button.classList.toggle("is-selected", selected);
@@ -651,17 +699,21 @@
       if (state === STATES.TITLE) {
         menuEyebrow.textContent = "PRECISION WORKSHOP";
         menuTitle.textContent = "Take the measure.";
-        menuCopy.textContent = "Set the caliper to the target width. Make each piece fit the forge's tolerance.";
+        menuCopy.textContent = this.level === LEVELS.beginner
+          ? "Measure and sort five simple metal parts. No hazards, just practice with the caliper."
+          : "Measure each metal part to its target width, then sort it into the correct size bin.";
         this.setMenuView("main");
       } else if (state === STATES.PAUSED) {
-        pauseCopy.textContent = `${this.completedRounds} of ${ROUND_COUNT} pieces complete · ${this.score} points · ${this.mistakes} ${this.mistakes === 1 ? "mistake" : "mistakes"}.`;
+        pauseCopy.textContent = `${this.completedRounds} of ${this.level.partLimit} pieces complete · ${this.score} points · ${this.mistakes} ${this.mistakes === 1 ? "mistake" : "mistakes"}.`;
         this.setMenuView("pause");
         pauseMenu.querySelector('[data-menu-action="resume"]').focus({ preventScroll: true });
       } else if (state === STATES.GAME_OVER) {
-        const completed = this.completedRounds >= ROUND_COUNT;
-        menuEyebrow.textContent = completed ? "WORK ORDER COMPLETE" : "THE SHIFT IS OVER";
-        menuTitle.textContent = completed ? "A master of the measure." : "Time to reforge.";
-        menuCopy.textContent = `${this.completedRounds} of ${ROUND_COUNT} pieces completed · ${this.score} points · ${this.mistakes} ${this.mistakes === 1 ? "mistake" : "mistakes"}.`;
+        const completed = this.completedRounds >= this.level.partLimit;
+        menuEyebrow.textContent = completed ? "WORKSHOP OBJECTIVE COMPLETE" : "THE SHIFT IS OVER";
+        menuTitle.textContent = completed
+          ? this.level === LEVELS.beginner ? "A fine first shift." : "A master of the measure."
+          : "Time to reforge.";
+        menuCopy.textContent = `${this.completedRounds} of ${this.level.partLimit} pieces completed · ${this.score} points · ${this.mistakes} ${this.mistakes === 1 ? "mistake" : "mistakes"}.`;
         this.setMenuView("main");
         document.querySelector("#menu-play").focus({ preventScroll: true });
       } else {
@@ -735,27 +787,28 @@
         }
       }
       if (this.timeRemaining <= 0) {
-        this.finish(this.completedRounds >= ROUND_COUNT);
+        this.finish(this.completedRounds >= this.level.partLimit);
         return;
       }
       this.updateHud();
     }
 
     createPart() {
-      let shapeIndex = Math.floor(Math.random() * PART_SHAPES.length);
-      if (shapeIndex === this.lastPartShape) shapeIndex = (shapeIndex + 1) % PART_SHAPES.length;
+      const shapePool = this.level.shapes.map((id) => PART_SHAPES.find((shape) => shape.id === id));
+      let shapeIndex = Math.floor(Math.random() * shapePool.length);
+      if (shapeIndex === this.lastPartShape) shapeIndex = (shapeIndex + 1) % shapePool.length;
       this.lastPartShape = shapeIndex;
       this.partSequence += 1;
-      this.targetWidth = Math.round(random(10, 32) * 10) / 10;
+      this.targetWidth = Math.round(random(this.level.targetMin, this.level.targetMax) * 10) / 10;
       const initialMeasurement = clamp(
-        Math.round((this.targetWidth + random(-2.5, 2.5)) * 10) / 10,
+        Math.round((this.targetWidth + random(-this.level.startingError, this.level.startingError)) * 10) / 10,
         MIN_WIDTH,
         MAX_WIDTH,
       );
       const width = Math.max(35, this.targetWidth * PIXELS_PER_MM - 10);
       const targetX = CALIPER_ORIGIN_X + this.fixedJawPosition * PIXELS_PER_MM + 5;
       this.part = {
-        shape: PART_SHAPES[shapeIndex],
+        shape: shapePool[shapeIndex],
         targetWidth: this.targetWidth,
         width,
         x: WIDTH + width + 32,
@@ -818,9 +871,11 @@
       this.playTone(completed ? "correct" : "impact");
       this.best = Math.max(this.best, this.score);
       this.saveBest();
-      menuEyebrow.textContent = completed ? "WORK ORDER COMPLETE" : "THE SHIFT IS OVER";
+      menuEyebrow.textContent = completed ? "WORKSHOP OBJECTIVE COMPLETE" : "THE SHIFT IS OVER";
       this.setState(STATES.GAME_OVER);
-      gameMessage.textContent = completed ? "Ten precise pieces. Fine work." : "The shift has ended.";
+      gameMessage.textContent = completed
+        ? `${this.level.partLimit} workpieces measured and sorted. Fine work.`
+        : "The shift has ended.";
     }
 
     updateHud() {
@@ -831,9 +886,10 @@
       const remainingSeconds = Math.ceil(this.timeRemaining);
       hudTimer.textContent = `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
       hudTimerGroup.classList.toggle("is-urgent", this.timeRemaining <= 10);
-      roundProgress.max = ROUND_COUNT;
+      roundProgress.max = this.level.partLimit;
+      roundProgress.setAttribute("aria-label", `Workpieces sorted: ${this.completedRounds} of ${this.level.partLimit}`);
       roundProgress.value = this.completedRounds;
-      progressLabel.textContent = `${this.completedRounds} / ${ROUND_COUNT}`;
+      progressLabel.textContent = `${this.completedRounds} / ${this.level.partLimit}`;
       targetWidthDisplay.textContent = `${this.targetWidth.toFixed(1)} mm`;
       partNameDisplay.textContent = this.part
         ? `${String(this.partSequence).padStart(2, "0")} · ${this.part.shape.name}`

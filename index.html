@@ -33,12 +33,12 @@
           </canvas>
           <section class="game-hud" id="game-hud" aria-label="Measurement dashboard" hidden>
             <div class="hud-overview">
-              <div class="hud-level"><span class="hud-label">LEVEL</span><strong id="hud-level">THE OLD FORGE</strong></div>
+              <div class="hud-level"><span class="hud-label">LEVEL</span><strong id="hud-level">BEGINNER WORKSHOP</strong></div>
               <div class="hud-stat"><span class="hud-label">SCORE</span><strong id="hud-score">0000</strong></div>
               <div class="hud-stat hud-timer"><span class="hud-label">TIME</span><strong id="hud-timer">01:15</strong></div>
               <div class="hud-progress">
-                <span class="hud-label">WORK ORDERS <strong id="progress-label">0 / 10</strong></span>
-                <progress id="round-progress" max="10" value="0">0 of 10</progress>
+                <span class="hud-label">PARTS SORTED <strong id="progress-label">0 / 5</strong></span>
+                <progress id="round-progress" max="5" value="0">0 of 5</progress>
               </div>
             </div>
             <div class="measurement-readings">
@@ -80,12 +80,12 @@
               <section class="menu-screen" id="main-menu" aria-labelledby="menu-title">
                 <p class="eyebrow">A QUIET LITTLE ADVENTURE</p>
                 <h1 id="menu-title" aria-live="polite">Take the measure.</h1>
-                <p class="menu-copy" id="menu-copy">Set the caliper to the target width. Make each piece fit the forge's tolerance.</p>
-                <div class="current-level">SELECTED LEVEL <span id="current-level-label">THE OLD FORGE</span></div>
+                <p class="menu-copy" id="menu-copy">Measure and sort five simple metal parts. No hazards, just practice with the caliper.</p>
+                <div class="current-level">SELECTED LEVEL <span id="current-level-label">BEGINNER WORKSHOP</span></div>
                 <nav class="menu-actions" aria-label="Main menu">
                   <button class="menu-button menu-button-primary" id="menu-play" type="button" data-menu-action="play">
                     <span class="menu-button-icon" aria-hidden="true">▶</span>
-                    <span class="menu-button-label"><strong>Play</strong><small>Measure the next piece</small></span>
+                    <span class="menu-button-label"><strong>Play</strong><small>Start your selected workshop</small></span>
                     <span class="menu-button-arrow" aria-hidden="true">↗</span>
                   </button>
                   <button class="menu-button" type="button" data-menu-action="levels">
@@ -110,25 +110,30 @@
               <section class="menu-screen" id="levels-menu" aria-labelledby="levels-title" hidden>
                 <p class="eyebrow">CHOOSE YOUR CHALLENGE</p>
                 <h2 id="levels-title">Pick a heat.</h2>
-                <p class="menu-copy">Each level brings a tighter tolerance and a shorter shift.</p>
+                <p class="menu-copy">Pick a workshop objective. Beginner mode uses five simple parts and no active hazards.</p>
                 <div class="level-options" role="group" aria-label="Forge difficulty">
-                  <button class="level-option" type="button" data-level="cellar" aria-pressed="false">
-                    <span class="level-symbol" aria-hidden="true">Ⅰ</span>
-                    <span class="level-details"><strong>Coal Cellar</strong><small>90 seconds · ±0.60 mm tolerance</small></span>
+                  <button class="level-option is-selected" type="button" data-level="beginner" aria-pressed="true">
+                    <span class="level-symbol" aria-hidden="true">0</span>
+                    <span class="level-details"><strong>Beginner Workshop</strong><small>180 seconds · ±1.00 mm · 5 simple parts · no hazards</small></span>
                     <span class="level-check" aria-hidden="true">✓</span>
                   </button>
-                  <button class="level-option is-selected" type="button" data-level="forge" aria-pressed="true">
+                  <button class="level-option" type="button" data-level="cellar" aria-pressed="false">
+                    <span class="level-symbol" aria-hidden="true">Ⅰ</span>
+                    <span class="level-details"><strong>Coal Cellar</strong><small>90 seconds · ±0.60 mm · 10 parts</small></span>
+                    <span class="level-check" aria-hidden="true">✓</span>
+                  </button>
+                  <button class="level-option" type="button" data-level="forge" aria-pressed="false">
                     <span class="level-symbol" aria-hidden="true">Ⅱ</span>
-                    <span class="level-details"><strong>The Old Forge</strong><small>75 seconds · ±0.30 mm tolerance</small></span>
+                    <span class="level-details"><strong>The Old Forge</strong><small>75 seconds · ±0.30 mm · 10 parts</small></span>
                     <span class="level-check" aria-hidden="true">✓</span>
                   </button>
                   <button class="level-option" type="button" data-level="furnace" aria-pressed="false">
                     <span class="level-symbol" aria-hidden="true">Ⅲ</span>
-                    <span class="level-details"><strong>Furnace Depths</strong><small>60 seconds · ±0.15 mm tolerance</small></span>
+                    <span class="level-details"><strong>Furnace Depths</strong><small>60 seconds · ±0.15 mm · 10 parts</small></span>
                     <span class="level-check" aria-hidden="true">✓</span>
                   </button>
                 </div>
-                <p class="selection-status" id="selection-status" aria-live="polite">The Old Forge selected.</p>
+                <p class="selection-status" id="selection-status" aria-live="polite">Beginner Workshop selected · 5 parts · ±1.00 mm tolerance.</p>
                 <button class="back-button" type="button" data-menu-action="back"><span aria-hidden="true">←</span> Back to menu</button>
               </section>
 
@@ -136,9 +141,9 @@
                 <p class="eyebrow">A BLACKSMITH'S FIELD NOTES</p>
                 <h2 id="instructions-title">A few things to know.</h2>
                 <div class="instruction-list">
-                  <div><span class="instruction-number">01</span><p><strong>Receive each workpiece</strong><small>Watch the conveyor bring in a new forged shape. Once it is seated between the jaws, match its target width and tolerance.</small></p></div>
+                  <div><span class="instruction-number">01</span><p><strong>Measure with two jaws</strong><small>In Beginner Workshop, use the two caliper nodes to set each of five simple round or flat parts to its target. The roomy ±1.00 mm tolerance gives you space to learn.</small></p></div>
                   <div><span class="instruction-number">02</span><p><strong>Record your reading</strong><small>Press Enter or select Record Measurement. Correct fits earn points.</small></p></div>
-                  <div><span class="instruction-number">03</span><p><strong>Sort every workpiece</strong><small>After measuring, drag the piece into the matching Correct Size, Undersized, or Oversized bin. Use ← / → then Enter, or press 1, 2, or 3. Wrong bins cost points; complete 10 orders before time runs out.</small></p></div>
+                  <div><span class="instruction-number">03</span><p><strong>Sort every workpiece</strong><small>After measuring, drag the piece into the matching Correct Size, Undersized, or Oversized bin. Use ← / → then Enter, or press 1, 2, or 3. Wrong bins cost points. Sort all five parts to complete the beginner objective; advanced levels use 10.</small></p></div>
                 </div>
                 <button class="back-button" type="button" data-menu-action="back"><span aria-hidden="true">←</span> Back to menu</button>
               </section>
