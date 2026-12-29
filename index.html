@@ -54,8 +54,12 @@
               <span class="draft-countdown" id="draft-countdown">First gust in 8s</span>
               <span class="sr-only" id="draft-alert" aria-live="polite" aria-atomic="true"></span>
             </div>
+            <div class="combined-hazard-warning" id="combined-hazard-warning" data-phase="warning" role="status" aria-live="polite" aria-atomic="true" hidden>
+              <span class="combined-hazard-label">DUAL HAZARD</span>
+              <strong id="combined-hazard-copy">Switch controls and clear the draft lane.</strong>
+            </div>
             <div class="upper-sorting-controls" id="upper-sorting-controls" hidden>
-              <p class="upper-sort-status">LOWER BINS SUBMERGED · USE UPPER CONTROLS</p>
+              <p class="upper-sort-status" id="upper-sort-status">LOWER LEVERS SUBMERGED · USE UPPER CONTROLS</p>
               <div class="upper-sort-buttons" role="group" aria-label="Upper sorting controls">
                 <button type="button" data-upper-sort="correct" aria-pressed="true" disabled>Correct Size <kbd>1</kbd></button>
                 <button type="button" data-upper-sort="undersized" aria-pressed="false" disabled>Undersized <kbd>2</kbd></button>

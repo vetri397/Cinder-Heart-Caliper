@@ -150,7 +150,10 @@
   const draftStatus = document.querySelector("#draft-status");
   const draftCountdown = document.querySelector("#draft-countdown");
   const draftAlert = document.querySelector("#draft-alert");
+  const combinedHazardWarning = document.querySelector("#combined-hazard-warning");
+  const combinedHazardCopy = document.querySelector("#combined-hazard-copy");
   const upperSortingControls = document.querySelector("#upper-sorting-controls");
+  const upperSortStatus = document.querySelector("#upper-sort-status");
   const upperSortButtons = Array.from(document.querySelectorAll("[data-upper-sort]"));
   const hudLevel = document.querySelector("#hud-level");
   const hudScore = document.querySelector("#hud-score");
@@ -1491,6 +1494,7 @@
       hudTimer.textContent = `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
       this.updateWaterHud();
       this.updateDraftHud();
+      this.updateCombinedHazardHud();
       hudTimerGroup.hidden = this.tutorialActive;
       hudTimerGroup.classList.toggle("is-urgent", this.timeRemaining <= 10);
       const progressLimit = this.tutorialActive ? 3 : this.level.partLimit;
@@ -1630,6 +1634,16 @@
       return Boolean(this.level.waterHazard && !this.tutorialActive && this.getWaterState().depth >= 28);
     }
 
+    lowerControlsSwitchImminent(water = this.getWaterState()) {
+      return Boolean(
+        this.level.waterHazard
+        && !this.tutorialActive
+        && water.depth < 28
+        && water.depth + 14 >= 28
+        && water.secondsUntilRise <= 5,
+      );
+    }
+
     getDraftState() {
       if (!this.level.draftHazards || this.tutorialActive) {
         return { zones: [], phase: "calm", seconds: 0, eventKey: "inactive", nextWarning: 0 };
@@ -1759,7 +1773,9 @@
         "success",
         this.part.phase === "ready"
           ? "Part moved clear of the draft. Recheck the caliper reading before recording."
-          : "Part moved clear of the draft. You can sort it now.",
+          : this.lowerControlsSubmerged()
+            ? "Part moved clear of the draft. Sort with the upper controls or keys 1–3."
+            : "Part moved clear of the draft. You can sort it now.",
       );
       return true;
     }
@@ -1804,9 +1820,17 @@
 
     updateWaterHud() {
       const active = this.level.waterHazard && !this.tutorialActive;
-      waterWarning.hidden = !active;
+      const water = active ? this.getWaterState() : null;
       const lowerControlsOffline = this.lowerControlsSubmerged();
-      upperSortingControls.hidden = !lowerControlsOffline;
+      const switchImminent = active && this.lowerControlsSwitchImminent(water);
+      waterWarning.hidden = !active;
+      upperSortingControls.hidden = !lowerControlsOffline && !switchImminent;
+      upperSortingControls.classList.toggle("is-arming", switchImminent && !lowerControlsOffline);
+      upperSortStatus.textContent = lowerControlsOffline
+        ? "LOWER LEVERS SUBMERGED · USE UPPER CONTROLS"
+        : switchImminent
+          ? `LOWER LEVERS OFFLINE IN ${water.secondsUntilRise}s · PREPARE UPPER CONTROLS`
+          : "";
       const canSortWithUpperControls = lowerControlsOffline
         && this.state === STATES.PLAYING
         && !this.roundFeedback
@@ -1820,28 +1844,62 @@
       }
       if (!active) {
         waterWarning.classList.remove("is-imminent");
+        waterWarning.classList.remove("is-switch-imminent");
         return;
       }
 
-      const water = this.getWaterState();
       const percent = Math.round((water.depth / 140) * 100);
       const atMaximum = water.depth >= 140;
       waterLevelDisplay.textContent = water.depth === 0 ? "DRY" : `${percent}%`;
       waterLevelProgress.value = percent;
       waterCountdown.textContent = atMaximum
         ? "MAX LEVEL · SORTING SAFE"
+        : switchImminent
+          ? `LOWER LEVERS OFFLINE IN ${water.secondsUntilRise}s`
         : water.secondsUntilRise <= 3
           ? `WARNING · RISE IN ${water.secondsUntilRise}s`
           : `Next rise in ${water.secondsUntilRise}s`;
       waterWarning.classList.toggle("is-imminent", !atMaximum && water.secondsUntilRise <= 3);
+      waterWarning.classList.toggle("is-switch-imminent", switchImminent);
       if (water.stage !== this.lastAnnouncedWaterStage) {
         this.lastAnnouncedWaterStage = water.stage;
         if (water.stage > 0) {
           waterAlert.textContent = lowerControlsOffline
-            ? `Water rose to ${percent} percent. Lower bins are offline; upper sorting controls are active.`
+            ? `Water rose to ${percent} percent. Lower levers are submerged; switch to upper sorting controls or use keys 1, 2, and 3.`
             : `Water rose to ${percent} percent. Measuring and sorting remain safe.`;
         }
       }
+    }
+
+    updateCombinedHazardHud() {
+      const water = this.level.waterHazard && !this.tutorialActive ? this.getWaterState() : null;
+      const lowerControlsOffline = this.lowerControlsSubmerged();
+      const switchImminent = water && this.lowerControlsSwitchImminent(water);
+      const draft = this.getDraftState();
+      const dualHazard = Boolean(
+        (lowerControlsOffline || switchImminent)
+        && (draft.phase === "warning" || draft.phase === "active"),
+      );
+      combinedHazardWarning.hidden = !dualHazard;
+      if (!dualHazard) return;
+
+      combinedHazardWarning.setAttribute("data-phase", draft.phase);
+      const lowerControlMessage = lowerControlsOffline
+        ? "LOWER LEVERS SUBMERGED · USE UPPER CONTROLS"
+        : `LOWER LEVERS OFFLINE IN ${water.secondsUntilRise}s · PREPARE UPPER CONTROLS`;
+      const partInDraft = this.part
+        && (this.part.phase === "ready" || this.part.phase === "sorting")
+        && draft.zones.some((zone) =>
+          (zone.phase === "warning" || zone.phase === "active")
+          && this.partOverlapsDraft(this.part, zone),
+        );
+      const repositionInstruction = !partInDraft
+        ? "KEEP WORKPIECE CLEAR"
+        : this.part.phase === "ready" ? "SHIFT JAW CLEAR NOW" : "DRAG WORKPIECE CLEAR NOW";
+      const draftMessage = draft.phase === "active"
+        ? `${repositionInstruction} · GUST ENDS IN ${draft.seconds}s`
+        : `${partInDraft ? repositionInstruction : "DRAFT LANE WARNING"} · GUST IN ${draft.seconds}s`;
+      combinedHazardCopy.textContent = `${lowerControlMessage} · ${draftMessage}`;
     }
 
     positionJawNode(node, position, label, minimum, maximum, top = 291, xOffset = 0) {
