@@ -52,7 +52,7 @@
                 <span>CALIPER APERTURE</span>
                 <output id="measurement-output" for="measurement-input">—</output>
               </label>
-              <input id="measurement-input" type="range" min="8" max="34" step="0.1" value="20" aria-label="Adjust measured width in millimeters">
+              <input id="measurement-input" type="range" min="8" max="50" step="0.1" value="20" aria-label="Adjust measured width in millimeters">
               <button class="record-button" id="record-button" type="button">Record measurement <kbd>ENTER</kbd></button>
             </div>
             <p class="measurement-feedback" id="measurement-feedback" data-tone="neutral" role="status" aria-live="polite">
@@ -60,6 +60,14 @@
               <span id="feedback-copy">Adjust the aperture, then record your reading.</span>
             </p>
           </section>
+          <div class="jaw-control-nodes" id="jaw-control-nodes" aria-label="Draggable caliper jaws" hidden>
+            <button class="jaw-node jaw-node-fixed" id="fixed-jaw-node" type="button" role="slider" aria-label="Fixed jaw" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="10" aria-valuenow="10" data-jaw="fixed">
+              <span class="sr-only">Fixed jaw control</span>
+            </button>
+            <button class="jaw-node jaw-node-movable" id="movable-jaw-node" type="button" role="slider" aria-label="Movable jaw" aria-orientation="horizontal" aria-valuemin="18" aria-valuemax="60" aria-valuenow="30" data-jaw="moving">
+              <span class="sr-only">Movable jaw control</span>
+            </button>
+          </div>
           <section class="game-overlay" id="game-overlay" aria-label="Game menu">
             <div class="menu-panel" id="menu-panel">
               <div class="menu-brandline">
@@ -130,7 +138,7 @@
                 <div class="instruction-list">
                   <div><span class="instruction-number">01</span><p><strong>Match the target</strong><small>Adjust the caliper aperture until the measured width is within tolerance.</small></p></div>
                   <div><span class="instruction-number">02</span><p><strong>Record your reading</strong><small>Press Enter or select Record Measurement. Correct fits earn points.</small></p></div>
-                  <div><span class="instruction-number">03</span><p><strong>Work quickly, work true</strong><small>Use ← / → or A / D to adjust by 0.1 mm. Hold Shift for 1 mm steps. Finish 10 pieces before time runs out.</small></p></div>
+                  <div><span class="instruction-number">03</span><p><strong>Work quickly, work true</strong><small>Drag either jaw or focus a jaw and use ← / →. Use the aperture slider for fine adjustments. Hold Shift for 1 mm steps. Finish 10 pieces before time runs out.</small></p></div>
                 </div>
                 <button class="back-button" type="button" data-menu-action="back"><span aria-hidden="true">←</span> Back to menu</button>
               </section>

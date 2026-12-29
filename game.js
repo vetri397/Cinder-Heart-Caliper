@@ -4,7 +4,11 @@
   const WIDTH = 960;
   const HEIGHT = 540;
   const MIN_WIDTH = 8;
-  const MAX_WIDTH = 34;
+  const MAX_WIDTH = 50;
+  const MAX_SCALE_MM = 60;
+  const FIXED_JAW_LIMIT = 10;
+  const CALIPER_ORIGIN_X = 180;
+  const PIXELS_PER_MM = 10.5;
   const ROUND_COUNT = 10;
   const LEVELS = Object.freeze({
     cellar: Object.freeze({ label: "COAL CELLAR", tolerance: 0.6, duration: 90, cinders: 2, speed: 0.72 }),
@@ -40,6 +44,9 @@
   const mistakesDisplay = document.querySelector("#mistakes-value");
   const measurementInput = document.querySelector("#measurement-input");
   const measurementOutput = document.querySelector("#measurement-output");
+  const jawControlNodes = document.querySelector("#jaw-control-nodes");
+  const fixedJawNode = document.querySelector("#fixed-jaw-node");
+  const movableJawNode = document.querySelector("#movable-jaw-node");
   const recordButton = document.querySelector("#record-button");
   const measurementFeedback = document.querySelector("#measurement-feedback");
   const feedbackCopy = document.querySelector("#feedback-copy");
@@ -78,6 +85,9 @@
       this.mistakes = 0;
       this.targetWidth = 20;
       this.measuredWidth = 20;
+      this.fixedJawPosition = 10;
+      this.movableJawPosition = 30;
+      this.draggingJaw = null;
       this.roundFeedback = false;
       this.feedbackTimer = 0;
       this.soundEnabled = true;
@@ -97,7 +107,7 @@
 
     readBest() {
       try {
-        return Number(localStorage.getItem("emberfall-best")) || 0;
+        return Number(localStorage.getItem("emberfall-caliper-best")) || 0;
       } catch {
         return 0;
       }
@@ -105,7 +115,7 @@
 
     saveBest() {
       try {
-        localStorage.setItem("emberfall-best", String(this.best));
+        localStorage.setItem("emberfall-caliper-best", String(this.best));
       } catch {
         gameMessage.textContent = "Your best score is safe for this visit.";
       }
@@ -128,9 +138,25 @@
       mainMenuButton.addEventListener("click", () => this.showTitleMenu());
       recordButton.addEventListener("click", () => this.submitMeasurement());
       measurementInput.addEventListener("input", () => {
-        this.measuredWidth = Number(measurementInput.value);
+        const width = Number(measurementInput.value);
+        this.movableJawPosition = this.fixedJawPosition + width;
+        this.updateMeasurement();
         this.updateHud();
       });
+      jawControlNodes.addEventListener("pointerdown", (event) => {
+        const node = event.target.closest("[data-jaw]");
+        if (!node || this.state !== STATES.PLAYING) return;
+        this.draggingJaw = node.dataset.jaw;
+        node.focus({ preventScroll: true });
+        node.setPointerCapture(event.pointerId);
+        event.preventDefault();
+        this.moveJawToPointer(event);
+      });
+      jawControlNodes.addEventListener("pointermove", (event) => {
+        if (this.draggingJaw) this.moveJawToPointer(event);
+      });
+      jawControlNodes.addEventListener("pointerup", () => { this.draggingJaw = null; });
+      jawControlNodes.addEventListener("pointercancel", () => { this.draggingJaw = null; });
       menuPanel.addEventListener("click", (event) => {
         const button = event.target.closest("button");
         if (!button) return;
@@ -205,10 +231,22 @@
             return;
           }
           const rangeFocused = document.activeElement === measurementInput;
+          const jaw = document.activeElement.dataset && document.activeElement.dataset.jaw;
+          if (jaw && (key === "home" || key === "end")) {
+            event.preventDefault();
+            const endPosition = jaw === "fixed"
+              ? Math.min(FIXED_JAW_LIMIT, this.movableJawPosition - MIN_WIDTH)
+              : Math.min(MAX_SCALE_MM, this.fixedJawPosition + MAX_WIDTH);
+            const startPosition = jaw === "fixed"
+              ? Math.max(0, this.movableJawPosition - MAX_WIDTH)
+              : this.fixedJawPosition + MIN_WIDTH;
+            this.adjustJaw(jaw, key === "home" ? startPosition : endPosition, true);
+            return;
+          }
           if (!rangeFocused && ["arrowleft", "arrowright", "a", "d"].includes(key)) {
             event.preventDefault();
             const direction = key === "arrowleft" || key === "a" ? -1 : 1;
-            this.adjustMeasurement(direction * (event.shiftKey ? 1 : 0.1));
+            this.adjustJaw(jaw || "moving", direction * (event.shiftKey ? 1 : 0.1));
           }
           return;
         }
@@ -268,6 +306,53 @@
       const forward = key === "arrowdown" || key === "arrowright";
       const next = current < 0 ? (forward ? 0 : controls.length - 1) : (current + (forward ? 1 : -1) + controls.length) % controls.length;
       controls[next].focus();
+    }
+
+    moveJawToPointer(event) {
+      const rect = canvas.getBoundingClientRect();
+      const canvasX = ((event.clientX - rect.left) / rect.width) * WIDTH;
+      const position = (canvasX - CALIPER_ORIGIN_X) / PIXELS_PER_MM;
+      this.adjustJaw(this.draggingJaw, position, true);
+    }
+
+    adjustJaw(jaw, value, absolute = false) {
+      if (this.state !== STATES.PLAYING || this.roundFeedback) return;
+      if (jaw === "fixed") {
+        const nextPosition = absolute ? value : this.fixedJawPosition + value;
+        this.fixedJawPosition = clamp(
+          Math.round(nextPosition * 10) / 10,
+          Math.max(0, this.movableJawPosition - MAX_WIDTH),
+          Math.min(FIXED_JAW_LIMIT, this.movableJawPosition - MIN_WIDTH),
+        );
+      } else {
+        const nextPosition = absolute ? value : this.movableJawPosition + value;
+        this.movableJawPosition = clamp(
+          Math.round(nextPosition * 10) / 10,
+          this.fixedJawPosition + MIN_WIDTH,
+          Math.min(MAX_SCALE_MM, this.fixedJawPosition + MAX_WIDTH),
+        );
+      }
+      this.updateMeasurement();
+      this.updateHud();
+    }
+
+    updateMeasurement() {
+      this.measuredWidth = this.readMeasurement().value;
+    }
+
+    readMeasurement() {
+      const gap = Math.max(0, this.movableJawPosition - this.fixedJawPosition);
+      let mainScale = Math.floor(gap + 1e-8);
+      let vernierDivision = Math.round((gap - mainScale) * 10);
+      if (vernierDivision >= 10) {
+        mainScale += 1;
+        vernierDivision = 0;
+      }
+      return {
+        mainScale,
+        vernierDivision,
+        value: Number((mainScale + vernierDivision / 10).toFixed(1)),
+      };
     }
 
     selectLevel(id) {
@@ -336,6 +421,7 @@
       this.mistakes = 0;
       this.roundFeedback = false;
       this.feedbackTimer = 0;
+      this.fixedJawPosition = 10;
       this.seedScene();
       this.newChallenge();
       this.setState(STATES.PLAYING);
@@ -368,6 +454,7 @@
       const isActive = state === STATES.PLAYING;
       overlay.classList.toggle("is-hidden", isActive);
       gameHud.hidden = !isActive;
+      jawControlNodes.hidden = !isActive;
       pauseButton.hidden = !isActive;
       restartButton.hidden = !isActive;
       mainMenuButton.hidden = !isActive;
@@ -447,23 +534,15 @@
         MIN_WIDTH,
         MAX_WIDTH,
       );
+      this.movableJawPosition = this.fixedJawPosition + this.measuredWidth;
+      this.updateMeasurement();
       this.setFeedback("neutral", "Adjust the aperture, then record your reading.");
-      this.updateHud();
-    }
-
-    adjustMeasurement(amount) {
-      if (this.state !== STATES.PLAYING || this.roundFeedback) return;
-      this.measuredWidth = clamp(
-        Math.round((this.measuredWidth + amount) * 10) / 10,
-        MIN_WIDTH,
-        MAX_WIDTH,
-      );
       this.updateHud();
     }
 
     submitMeasurement() {
       if (this.state !== STATES.PLAYING || this.roundFeedback) return;
-      const error = Math.abs(this.measuredWidth - this.targetWidth);
+      const error = Math.abs(this.readMeasurement().value - this.targetWidth);
       if (error <= this.level.tolerance) {
         const points = Math.max(25, Math.round(100 - (error / this.level.tolerance) * 50));
         this.score += points;
@@ -514,9 +593,29 @@
       mistakesDisplay.textContent = String(this.mistakes);
       measurementInput.value = this.measuredWidth.toFixed(1);
       measurementOutput.value = `${this.measuredWidth.toFixed(1)} mm`;
+      this.positionJawNode(
+        fixedJawNode, this.fixedJawPosition, "Fixed jaw", Math.max(0, this.movableJawPosition - MAX_WIDTH),
+        Math.min(FIXED_JAW_LIMIT, this.movableJawPosition - MIN_WIDTH),
+      );
+      this.positionJawNode(
+        movableJawNode, this.movableJawPosition, "Movable jaw",
+        this.fixedJawPosition + MIN_WIDTH,
+        Math.min(MAX_SCALE_MM, this.fixedJawPosition + MAX_WIDTH),
+      );
       recordButton.disabled = this.roundFeedback || this.state !== STATES.PLAYING;
       measurementInput.disabled = this.roundFeedback || this.state !== STATES.PLAYING;
       bestDisplay.textContent = String(this.best).padStart(2, "0");
+    }
+
+    positionJawNode(node, position, label, minimum, maximum) {
+      const x = CALIPER_ORIGIN_X + position * PIXELS_PER_MM;
+      node.style.left = `${(x / WIDTH) * 100}%`;
+      node.style.top = `${(291 / HEIGHT) * 100}%`;
+      node.setAttribute("aria-valuemin", minimum.toFixed(1));
+      node.setAttribute("aria-valuemax", maximum.toFixed(1));
+      node.setAttribute("aria-valuenow", position.toFixed(1));
+      node.setAttribute("aria-label", `${label}, ${position.toFixed(1)} millimeters from scale origin. Use left and right arrow keys to adjust.`);
+      node.setAttribute("aria-valuetext", `${position.toFixed(1)} mm`);
     }
 
     frame(time) {
@@ -535,36 +634,37 @@
     }
 
     drawCaliper(time) {
-      const fixedJaw = 350;
-      const scaleWidth = (millimeters) => millimeters * 8;
-      const stockWidth = Math.max(35, scaleWidth(this.targetWidth) - 10);
-      const aperture = scaleWidth(this.measuredWidth);
-      const leftJaw = fixedJaw;
-      const rightJaw = fixedJaw + aperture;
-      const withinTolerance = Math.abs(this.targetWidth - this.measuredWidth) <= this.level.tolerance;
+      const reading = this.readMeasurement();
+      const fixedJaw = CALIPER_ORIGIN_X + this.fixedJawPosition * PIXELS_PER_MM;
+      const movableJaw = CALIPER_ORIGIN_X + this.movableJawPosition * PIXELS_PER_MM;
+      const stockWidth = Math.max(35, this.targetWidth * PIXELS_PER_MM - 10);
+      const scaleLeft = CALIPER_ORIGIN_X - 20;
+      const scaleRight = CALIPER_ORIGIN_X + MAX_SCALE_MM * PIXELS_PER_MM + 20;
+      const vernierWidth = 9 * PIXELS_PER_MM;
+      const withinTolerance = Math.abs(this.targetWidth - reading.value) <= this.level.tolerance;
       const jawColor = withinTolerance ? "#a8c39b" : "#aeb6b8";
 
       context.save();
-      const glow = context.createRadialGradient(486, 344, 12, 486, 344, 250);
+      const glow = context.createRadialGradient((fixedJaw + movableJaw) / 2, 348, 12, (fixedJaw + movableJaw) / 2, 348, 260);
       glow.addColorStop(0, `rgba(255, 150, 72, ${0.2 + Math.sin(time * 4) * 0.025})`);
       glow.addColorStop(1, "rgba(227, 99, 47, 0)");
       context.fillStyle = glow;
-      context.fillRect(250, 220, 460, 245);
+      context.fillRect(150, 220, 680, 250);
 
       const bench = context.createLinearGradient(0, 376, 0, 434);
       bench.addColorStop(0, "#57483e");
       bench.addColorStop(0.2, "#302c2c");
       bench.addColorStop(1, "#1b1d22");
       context.fillStyle = bench;
-      context.fillRect(316, 375, 328, 42);
+      context.fillRect(250, 375, 500, 42);
       context.fillStyle = "#ad8762";
-      context.fillRect(312, 372, 336, 5);
+      context.fillRect(246, 372, 508, 5);
       context.fillStyle = "#211f20";
-      context.fillRect(329, 417, 12, 30);
-      context.fillRect(619, 417, 12, 30);
+      context.fillRect(272, 417, 16, 30);
+      context.fillRect(712, 417, 16, 30);
       context.fillStyle = "#79604b";
-      context.fillRect(324, 444, 23, 4);
-      context.fillRect(613, 444, 23, 4);
+      context.fillRect(266, 444, 28, 4);
+      context.fillRect(706, 444, 28, 4);
 
       const stock = context.createLinearGradient(0, 321, 0, 369);
       stock.addColorStop(0, "#f3c985");
@@ -591,22 +691,22 @@
       context.fillStyle = "#c0b9a9";
       context.fillRect(308, 279, 344, 2);
       context.fillStyle = "#25282d";
-      context.fillRect(305, 297, 350, 3);
+      context.fillRect(scaleLeft, 297, scaleRight - scaleLeft, 3);
 
-      for (let i = 0; i <= 34; i++) {
-        const x = fixedJaw + i * 8;
-        const major = i % 5 === 0;
+      for (let i = 0; i <= MAX_WIDTH; i++) {
+        const x = fixedJaw + i * PIXELS_PER_MM;
+        const major = i % 10 === 0;
         context.strokeStyle = major ? "#d4c8ae" : "rgba(211, 202, 183, 0.65)";
         context.lineWidth = major ? 1.5 : 1;
         context.beginPath();
-        context.moveTo(x, 280);
-        context.lineTo(x, major ? 291 : 286);
+        context.moveTo(x, 279);
+        context.lineTo(x, major ? 292 : 285);
         context.stroke();
         if (major) {
           context.fillStyle = "rgba(236, 225, 204, 0.78)";
           context.font = "8px Consolas, monospace";
           context.textAlign = "center";
-          context.fillText(String(i), x, 274);
+          context.fillText(String(i), x, 307);
         }
       }
 
@@ -615,30 +715,53 @@
       jawGradient.addColorStop(0.22, jawColor);
       jawGradient.addColorStop(1, "#42474a");
       context.fillStyle = jawGradient;
-      context.fillRect(leftJaw - 5, 291, 10, 66);
-      context.fillRect(rightJaw - 5, 291, 10, 66);
+      context.fillRect(fixedJaw - 6, 286, 12, 73);
+      context.fillRect(movableJaw - 6, 286, 12, 73);
       context.fillStyle = "#e0d4bb";
-      context.fillRect(leftJaw - 7, 354, 17, 5);
-      context.fillRect(rightJaw - 10, 354, 17, 5);
+      context.fillRect(fixedJaw - 6, 354, 17, 5);
+      context.fillRect(movableJaw - 11, 354, 17, 5);
       context.fillStyle = "#555a5d";
-      context.fillRect(leftJaw - 4, 296, 2, 54);
-      context.fillRect(rightJaw + 2, 296, 2, 54);
+      context.fillRect(fixedJaw - 3, 292, 2, 56);
+      context.fillRect(movableJaw + 1, 292, 2, 56);
 
-      const slider = context.createLinearGradient(leftJaw - 10, 0, rightJaw + 10, 0);
+      const slider = context.createLinearGradient(fixedJaw - 10, 0, movableJaw + 10, 0);
       slider.addColorStop(0, "#3b4145");
       slider.addColorStop(0.5, "#8f9189");
       slider.addColorStop(1, "#33383e");
       context.fillStyle = slider;
-      context.fillRect(leftJaw - 12, 301, aperture + 24, 9);
+      context.fillRect(fixedJaw - 7, 298, movableJaw - fixedJaw + 14, 9);
       context.fillStyle = withinTolerance ? "#a5c89a" : "#dfa66d";
-      context.fillRect(rightJaw - 2, 301, 4, 9);
+      context.fillRect(movableJaw - 2, 298, 4, 9);
+
+      context.fillStyle = "#4e5558";
+      context.fillRect(movableJaw - 5, 309, vernierWidth + 10, 24);
+      context.fillStyle = "#adb0a7";
+      context.fillRect(movableJaw - 3, 310, vernierWidth + 6, 2);
+      for (let i = 0; i <= 10; i++) {
+        const x = movableJaw + i * vernierWidth / 10;
+        const aligned = i === reading.vernierDivision;
+        context.strokeStyle = aligned ? "#f2cb8b" : "rgba(224, 219, 203, 0.72)";
+        context.lineWidth = aligned ? 1.6 : 1;
+        context.beginPath();
+        context.moveTo(x, 312);
+        context.lineTo(x, aligned || i % 5 === 0 ? 326 : 320);
+        context.stroke();
+        if (aligned) {
+          context.fillStyle = "#f2cb8b";
+          context.beginPath();
+          context.arc(x, 328, 2, 0, Math.PI * 2);
+          context.fill();
+        }
+      }
+
       context.fillStyle = "rgba(230, 219, 198, 0.75)";
       context.font = "10px Consolas, monospace";
-      context.textAlign = "center";
-      context.fillText("OUTSIDE CALIPER", fixedJaw + 136, 250);
+      context.textAlign = "left";
+      context.fillText("MAIN SCALE · 1 mm", scaleLeft, 253);
+      context.fillText("VERNIER · 0.1 mm", movableJaw, 345);
       context.fillStyle = "#c2a17b";
       context.font = "8px Consolas, monospace";
-      context.fillText("mm", 630, 310);
+      context.fillText(`MSR ${reading.mainScale} mm  +  VSR ${reading.vernierDivision} × 0.1 mm`, scaleLeft, 363);
       context.restore();
     }
 
