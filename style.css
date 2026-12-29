@@ -111,6 +111,7 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
 .jaw-node-movable { border-color: #ffc982; background: radial-gradient(circle at 35% 30%, #f6ce91, #875b3d 70%); box-shadow: 0 0 0 3px rgba(13, 15, 19, 0.72), 0 0 15px rgba(255, 168, 93, 0.72); }
 .jaw-node:hover, .jaw-node:focus-visible { z-index: 1; outline: 2px solid #fff0cf; outline-offset: 4px; }
 .jaw-node:active { transform: translate(-50%, -50%) scale(1.12); }
+.jaw-node:disabled { cursor: not-allowed; opacity: 0.42; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 .hud-overview { display: grid; grid-template-columns: 1.25fr 0.7fr 0.7fr 1.25fr; align-items: center; gap: 12px; }
 .hud-level, .hud-stat, .hud-progress { display: grid; gap: 4px; min-width: 0; }

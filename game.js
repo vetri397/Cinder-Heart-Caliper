@@ -9,6 +9,14 @@
   const FIXED_JAW_LIMIT = 10;
   const CALIPER_ORIGIN_X = 180;
   const PIXELS_PER_MM = 10.5;
+  const PART_SPEED = 450;
+  const PART_SHAPES = Object.freeze([
+    Object.freeze({ id: "round", name: "ROUND BAR" }),
+    Object.freeze({ id: "flat", name: "FLAT BAR" }),
+    Object.freeze({ id: "hex", name: "HEX STOCK" }),
+    Object.freeze({ id: "billet", name: "FORGED BILLET" }),
+    Object.freeze({ id: "rail", name: "T-RAIL" }),
+  ]);
   const ROUND_COUNT = 10;
   const LEVELS = Object.freeze({
     cellar: Object.freeze({ label: "COAL CELLAR", tolerance: 0.6, duration: 90, cinders: 2, speed: 0.72 }),
@@ -39,6 +47,8 @@
   const roundProgress = document.querySelector("#round-progress");
   const progressLabel = document.querySelector("#progress-label");
   const targetWidthDisplay = document.querySelector("#target-width");
+  const targetRangeDisplay = document.querySelector("#target-range");
+  const partNameDisplay = document.querySelector("#part-name");
   const measuredWidthDisplay = document.querySelector("#measured-width");
   const toleranceDisplay = document.querySelector("#tolerance-value");
   const mistakesDisplay = document.querySelector("#mistakes-value");
@@ -88,6 +98,10 @@
       this.fixedJawPosition = 10;
       this.movableJawPosition = 30;
       this.draggingJaw = null;
+      this.part = null;
+      this.departingParts = [];
+      this.partSequence = 0;
+      this.lastPartShape = -1;
       this.roundFeedback = false;
       this.feedbackTimer = 0;
       this.soundEnabled = true;
@@ -138,6 +152,7 @@
       mainMenuButton.addEventListener("click", () => this.showTitleMenu());
       recordButton.addEventListener("click", () => this.submitMeasurement());
       measurementInput.addEventListener("input", () => {
+        if (this.state !== STATES.PLAYING || !this.part || this.part.phase !== "ready") return;
         const width = Number(measurementInput.value);
         this.movableJawPosition = this.fixedJawPosition + width;
         this.updateMeasurement();
@@ -145,7 +160,7 @@
       });
       jawControlNodes.addEventListener("pointerdown", (event) => {
         const node = event.target.closest("[data-jaw]");
-        if (!node || this.state !== STATES.PLAYING) return;
+        if (!node || this.state !== STATES.PLAYING || !this.part || this.part.phase !== "ready") return;
         this.draggingJaw = node.dataset.jaw;
         node.focus({ preventScroll: true });
         node.setPointerCapture(event.pointerId);
@@ -316,7 +331,7 @@
     }
 
     adjustJaw(jaw, value, absolute = false) {
-      if (this.state !== STATES.PLAYING || this.roundFeedback) return;
+      if (this.state !== STATES.PLAYING || this.roundFeedback || !this.part || this.part.phase !== "ready") return;
       if (jaw === "fixed") {
         const nextPosition = absolute ? value : this.fixedJawPosition + value;
         this.fixedJawPosition = clamp(
@@ -331,6 +346,10 @@
           this.fixedJawPosition + MIN_WIDTH,
           Math.min(MAX_SCALE_MM, this.fixedJawPosition + MAX_WIDTH),
         );
+      }
+      if (jaw === "fixed") {
+        this.part.targetX = CALIPER_ORIGIN_X + this.fixedJawPosition * PIXELS_PER_MM + 5;
+        this.part.x = this.part.targetX;
       }
       this.updateMeasurement();
       this.updateHud();
@@ -422,8 +441,12 @@
       this.roundFeedback = false;
       this.feedbackTimer = 0;
       this.fixedJawPosition = 10;
+      this.partSequence = 0;
+      this.lastPartShape = -1;
+      this.departingParts = [];
+      this.part = null;
       this.seedScene();
-      this.newChallenge();
+      this.createPart();
       this.setState(STATES.PLAYING);
       this.playTone("start");
       canvas.focus({ preventScroll: true });
@@ -509,15 +532,36 @@
         cinder.y = clamp(cinder.y, cinder.radius, HEIGHT - cinder.radius);
       }
 
+      this.departingParts = this.departingParts.filter((part) => {
+        part.x -= PART_SPEED * this.level.speed * delta;
+        part.y = Math.min(442, part.y + 220 * delta);
+        return part.x + part.width > 0;
+      });
+
+      if (this.part && this.part.phase === "incoming") {
+        this.part.x = Math.max(this.part.targetX, this.part.x - this.part.speed * delta);
+        if (this.part.x <= this.part.targetX) {
+          this.part.x = this.part.targetX;
+          this.part.phase = "seating";
+          this.part.seatingTime = 0;
+        }
+      } else if (this.part && this.part.phase === "seating") {
+        this.part.seatingTime += delta;
+        const progress = clamp(this.part.seatingTime / 0.3, 0, 1);
+        this.part.y = 442 + (328 - 442) * progress;
+        if (progress >= 1) {
+          this.part.phase = "ready";
+          this.movableJawPosition = this.fixedJawPosition + this.part.initialMeasurement;
+          this.updateMeasurement();
+          this.setFeedback("neutral", `${this.part.shape.name} is seated. Adjust the jaws and record the width.`);
+        }
+      }
+
       if (this.roundFeedback) {
         this.feedbackTimer -= delta;
         if (this.feedbackTimer <= 0) {
-          this.roundFeedback = false;
-          if (this.completedRounds >= ROUND_COUNT) {
-            this.finish(true);
-            return;
-          }
-          this.newChallenge();
+          this.finish(true);
+          return;
         }
       }
       if (this.timeRemaining <= 0) {
@@ -527,21 +571,39 @@
       this.updateHud();
     }
 
-    newChallenge() {
+    createPart() {
+      let shapeIndex = Math.floor(Math.random() * PART_SHAPES.length);
+      if (shapeIndex === this.lastPartShape) shapeIndex = (shapeIndex + 1) % PART_SHAPES.length;
+      this.lastPartShape = shapeIndex;
+      this.partSequence += 1;
       this.targetWidth = Math.round(random(10, 32) * 10) / 10;
-      this.measuredWidth = clamp(
+      const initialMeasurement = clamp(
         Math.round((this.targetWidth + random(-2.5, 2.5)) * 10) / 10,
         MIN_WIDTH,
         MAX_WIDTH,
       );
-      this.movableJawPosition = this.fixedJawPosition + this.measuredWidth;
+      const width = Math.max(35, this.targetWidth * PIXELS_PER_MM - 10);
+      const targetX = CALIPER_ORIGIN_X + this.fixedJawPosition * PIXELS_PER_MM + 5;
+      this.part = {
+        shape: PART_SHAPES[shapeIndex],
+        targetWidth: this.targetWidth,
+        width,
+        x: WIDTH + width + 32,
+        y: 442,
+        targetX,
+        speed: PART_SPEED * this.level.speed,
+        initialMeasurement,
+        phase: "incoming",
+        seatingTime: 0,
+      };
+      this.movableJawPosition = this.fixedJawPosition + MAX_WIDTH;
       this.updateMeasurement();
-      this.setFeedback("neutral", "Adjust the aperture, then record your reading.");
+      this.setFeedback("neutral", `Incoming part ${String(this.partSequence).padStart(2, "0")} · ${this.part.shape.name}.`);
       this.updateHud();
     }
 
     submitMeasurement() {
-      if (this.state !== STATES.PLAYING || this.roundFeedback) return;
+      if (this.state !== STATES.PLAYING || this.roundFeedback || !this.part || this.part.phase !== "ready") return;
       const error = Math.abs(this.readMeasurement().value - this.targetWidth);
       if (error <= this.level.tolerance) {
         const points = Math.max(25, Math.round(100 - (error / this.level.tolerance) * 50));
@@ -549,9 +611,18 @@
         this.completedRounds += 1;
         this.best = Math.max(this.best, this.score);
         this.saveBest();
-        this.roundFeedback = true;
-        this.feedbackTimer = 0.9;
-        this.setFeedback("success", `Correct — off by ${error.toFixed(1)} mm. +${points} points.`);
+        const previousPart = this.part;
+        previousPart.phase = "departing";
+        previousPart.y = 328;
+        this.departingParts.push(previousPart);
+        this.roundFeedback = this.completedRounds >= ROUND_COUNT;
+        if (this.roundFeedback) {
+          this.part = null;
+          this.feedbackTimer = 0.9;
+        } else {
+          this.createPart();
+        }
+        this.setFeedback("success", `Correct — ${previousPart.shape.name.toLowerCase()} within tolerance. +${points} points.`);
         this.playTone("correct");
       } else {
         this.mistakes += 1;
@@ -588,6 +659,10 @@
       roundProgress.value = this.completedRounds;
       progressLabel.textContent = `${this.completedRounds} / ${ROUND_COUNT}`;
       targetWidthDisplay.textContent = `${this.targetWidth.toFixed(1)} mm`;
+      partNameDisplay.textContent = this.part
+        ? `${String(this.partSequence).padStart(2, "0")} · ${this.part.shape.name}`
+        : "ORDERS COMPLETE";
+      targetRangeDisplay.textContent = `${Math.max(0, this.targetWidth - this.level.tolerance).toFixed(2)}–${(this.targetWidth + this.level.tolerance).toFixed(2)} mm acceptable`;
       measuredWidthDisplay.textContent = `${this.measuredWidth.toFixed(1)} mm`;
       toleranceDisplay.textContent = `±${this.level.tolerance.toFixed(2)} mm`;
       mistakesDisplay.textContent = String(this.mistakes);
@@ -602,8 +677,11 @@
         this.fixedJawPosition + MIN_WIDTH,
         Math.min(MAX_SCALE_MM, this.fixedJawPosition + MAX_WIDTH),
       );
-      recordButton.disabled = this.roundFeedback || this.state !== STATES.PLAYING;
-      measurementInput.disabled = this.roundFeedback || this.state !== STATES.PLAYING;
+      const canMeasure = this.state === STATES.PLAYING && !this.roundFeedback && this.part && this.part.phase === "ready";
+      recordButton.disabled = !canMeasure;
+      measurementInput.disabled = !canMeasure;
+      fixedJawNode.disabled = !canMeasure;
+      movableJawNode.disabled = !canMeasure;
       bestDisplay.textContent = String(this.best).padStart(2, "0");
     }
 
@@ -637,7 +715,6 @@
       const reading = this.readMeasurement();
       const fixedJaw = CALIPER_ORIGIN_X + this.fixedJawPosition * PIXELS_PER_MM;
       const movableJaw = CALIPER_ORIGIN_X + this.movableJawPosition * PIXELS_PER_MM;
-      const stockWidth = Math.max(35, this.targetWidth * PIXELS_PER_MM - 10);
       const scaleLeft = CALIPER_ORIGIN_X - 20;
       const scaleRight = CALIPER_ORIGIN_X + MAX_SCALE_MM * PIXELS_PER_MM + 20;
       const vernierWidth = 9 * PIXELS_PER_MM;
@@ -666,20 +743,22 @@
       context.fillRect(266, 444, 28, 4);
       context.fillRect(706, 444, 28, 4);
 
-      const stock = context.createLinearGradient(0, 321, 0, 369);
-      stock.addColorStop(0, "#f3c985");
-      stock.addColorStop(0.18, "#b87d56");
-      stock.addColorStop(0.52, "#555b60");
-      stock.addColorStop(1, "#252a31");
-      context.shadowColor = "rgba(255, 125, 59, 0.6)";
-      context.shadowBlur = 19;
-      context.fillStyle = stock;
-      context.fillRect(fixedJaw + 5, 328, stockWidth, 39);
-      context.shadowBlur = 0;
-      context.fillStyle = "rgba(255, 226, 170, 0.4)";
-      context.fillRect(fixedJaw + 9, 331, Math.max(0, stockWidth - 8), 2);
-      context.fillStyle = "rgba(255, 142, 68, 0.28)";
-      context.fillRect(fixedJaw + 9, 359, Math.max(0, stockWidth - 8), 5);
+      context.fillStyle = "#1b1d21";
+      context.fillRect(0, 461, WIDTH, 31);
+      context.fillStyle = "#65584c";
+      context.fillRect(0, 461, WIDTH, 3);
+      context.fillStyle = "#35363a";
+      context.fillRect(0, 486, WIDTH, 4);
+      for (let x = 18; x < WIDTH; x += 42) {
+        context.fillStyle = "#77716a";
+        context.beginPath();
+        context.arc(x, 477, 7, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = "#27292d";
+        context.beginPath();
+        context.arc(x, 477, 3, 0, Math.PI * 2);
+        context.fill();
+      }
 
       const beam = context.createLinearGradient(0, 275, 0, 296);
       beam.addColorStop(0, "#d5d1c3");
@@ -709,6 +788,8 @@
           context.fillText(String(i), x, 307);
         }
       }
+
+      this.drawParts(time);
 
       const jawGradient = context.createLinearGradient(0, 292, 0, 360);
       jawGradient.addColorStop(0, "#c5c1b3");
@@ -763,6 +844,93 @@
       context.font = "8px Consolas, monospace";
       context.fillText(`MSR ${reading.mainScale} mm  +  VSR ${reading.vernierDivision} × 0.1 mm`, scaleLeft, 363);
       context.restore();
+    }
+
+    drawParts(time) {
+      const parts = this.departingParts.slice();
+      if (this.part) parts.push(this.part);
+      for (const part of parts) {
+        const x = part.x;
+        const y = part.y;
+        const width = part.width;
+        const height = part.phase === "ready" ? 39 : 34;
+        const palette = {
+          round: ["#f4c98b", "#9f6749", "#353b41"],
+          flat: ["#d8d1bc", "#777b79", "#34383c"],
+          hex: ["#e6d4ad", "#8a7962", "#34373b"],
+          billet: ["#f0b078", "#875541", "#302d30"],
+          rail: ["#d6c8ac", "#6e706f", "#303439"],
+        }[part.shape.id];
+        const metal = context.createLinearGradient(0, y, 0, y + height);
+        metal.addColorStop(0, palette[0]);
+        metal.addColorStop(0.24, palette[1]);
+        metal.addColorStop(1, palette[2]);
+        context.save();
+        context.shadowColor = part.phase === "ready" ? "rgba(255, 139, 72, 0.58)" : "rgba(255, 139, 72, 0.27)";
+        context.shadowBlur = part.phase === "ready" ? 16 + Math.sin(time * 5) * 2 : 8;
+        context.fillStyle = metal;
+        context.strokeStyle = "rgba(255, 220, 173, 0.55)";
+        context.lineWidth = 1;
+        context.beginPath();
+        switch (part.shape.id) {
+          case "round":
+            context.moveTo(x + 10, y);
+            context.lineTo(x + width - 10, y);
+            context.quadraticCurveTo(x + width, y, x + width, y + height / 2);
+            context.quadraticCurveTo(x + width, y + height, x + width - 10, y + height);
+            context.lineTo(x + 10, y + height);
+            context.quadraticCurveTo(x, y + height, x, y + height / 2);
+            context.quadraticCurveTo(x, y, x + 10, y);
+            break;
+          case "flat":
+            context.moveTo(x + 7, y + 5);
+            context.lineTo(x + width - 7, y + 5);
+            context.lineTo(x + width, y + height - 5);
+            context.lineTo(x, y + height - 5);
+            break;
+          case "hex":
+            context.moveTo(x, y + height / 2);
+            context.lineTo(x + width * 0.14, y + 2);
+            context.lineTo(x + width * 0.86, y + 2);
+            context.lineTo(x + width, y + height / 2);
+            context.lineTo(x + width * 0.86, y + height - 2);
+            context.lineTo(x + width * 0.14, y + height - 2);
+            break;
+          case "rail":
+            context.moveTo(x, y);
+            context.lineTo(x + width, y);
+            context.lineTo(x + width - 7, y + 9);
+            context.lineTo(x + width * 0.62, y + 9);
+            context.lineTo(x + width * 0.62, y + height);
+            context.lineTo(x + width * 0.38, y + height);
+            context.lineTo(x + width * 0.38, y + 9);
+            context.lineTo(x + 7, y + 9);
+            break;
+          default:
+            context.moveTo(x + 5, y);
+            context.lineTo(x + width - 5, y);
+            context.lineTo(x + width, y + 5);
+            context.lineTo(x + width, y + height - 5);
+            context.lineTo(x + width - 5, y + height);
+            context.lineTo(x + 5, y + height);
+            context.lineTo(x, y + height - 5);
+            context.lineTo(x, y + 5);
+        }
+        context.closePath();
+        context.fill();
+        context.stroke();
+        context.shadowBlur = 0;
+        context.strokeStyle = "rgba(255, 238, 202, 0.48)";
+        context.beginPath();
+        context.moveTo(x + 9, y + (part.shape.id === "rail" ? 3 : 5));
+        context.lineTo(x + width - 9, y + (part.shape.id === "rail" ? 3 : 5));
+        context.stroke();
+        if (part.phase === "ready") {
+          context.fillStyle = `rgba(255, 128, 55, ${0.13 + (Math.sin(time * 7) + 1) * 0.04})`;
+          context.fillRect(x + 5, y + height - 5, Math.max(0, width - 10), 3);
+        }
+        context.restore();
+      }
     }
 
     drawBackground(time) {
