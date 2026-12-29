@@ -13,6 +13,7 @@
   const DRAFT_CYCLE_SECONDS = 30;
   const DRAFT_WARNING_SECONDS = 5;
   const DRAFT_ACTIVE_SECONDS = 4;
+  const DRAFT_ENTRY_GRACE_SECONDS = 1.25;
   const DRAFT_ZONE_LANES = Object.freeze([240, 480, 720]);
   const PART_SPEED = 450;
   const SORT_POINTS = 40;
@@ -76,15 +77,16 @@
     }),
     forge: Object.freeze({
       label: "EXPERT WORKSHOP",
-      tolerance: 0.12,
+      tolerance: 0.1,
       duration: 90,
       cinders: 4,
-      speed: 1.45,
+      speed: 1.55,
       partLimit: 8,
       targetMin: 10,
-      targetMax: 24,
+      targetMax: 23,
       startingError: 3,
       sortPenalty: 40,
+      sortZoneWidth: 246,
       shapes: ADVANCED_SHAPES,
       fineAdjuster: true,
       complexSort: true,
@@ -250,6 +252,8 @@
       this.activeStationIndex = 0;
       this.adjustmentTimeRemaining = 0;
       this.draggingJaw = null;
+      this.draggingJawPointerId = null;
+      this.draggingJawOffset = 0;
       this.draggingPart = false;
       this.selectedSortZone = 0;
       this.part = null;
@@ -356,18 +360,24 @@
       canvas.addEventListener("pointercancel", () => this.cancelPartDrag());
       jawControlNodes.addEventListener("pointerdown", (event) => {
         const node = event.target.closest("[data-jaw]");
-        if (!node || this.state !== STATES.PLAYING || !this.part || this.part.phase !== "ready") return;
+        if (!node || node.disabled || this.state !== STATES.PLAYING || !this.part || this.part.phase !== "ready") return;
+        const point = this.canvasPoint(event);
+        if (!point) return;
         this.draggingJaw = node.dataset.jaw;
+        this.draggingJawPointerId = event.pointerId;
+        const pointerPosition = (point.x - CALIPER_ORIGIN_X) / PIXELS_PER_MM;
+        const jawPosition = this.draggingJaw === "fixed" ? this.fixedJawPosition : this.movableJawPosition;
+        this.draggingJawOffset = pointerPosition - jawPosition;
         node.focus({ preventScroll: true });
         node.setPointerCapture(event.pointerId);
         event.preventDefault();
         this.moveJawToPointer(event);
       });
       jawControlNodes.addEventListener("pointermove", (event) => {
-        if (this.draggingJaw) this.moveJawToPointer(event);
+        if (this.draggingJaw && event.pointerId === this.draggingJawPointerId) this.moveJawToPointer(event);
       });
-      jawControlNodes.addEventListener("pointerup", () => { this.draggingJaw = null; });
-      jawControlNodes.addEventListener("pointercancel", () => { this.draggingJaw = null; });
+      jawControlNodes.addEventListener("pointerup", (event) => this.endJawDrag(event));
+      jawControlNodes.addEventListener("pointercancel", (event) => this.endJawDrag(event));
       menuPanel.addEventListener("click", (event) => {
         const button = event.target.closest("button");
         if (!button) return;
@@ -564,10 +574,22 @@
     }
 
     moveJawToPointer(event) {
-      const rect = canvas.getBoundingClientRect();
-      const canvasX = ((event.clientX - rect.left) / rect.width) * WIDTH;
-      const position = (canvasX - CALIPER_ORIGIN_X) / PIXELS_PER_MM;
+      if (event.pointerId !== this.draggingJawPointerId) return;
+      const point = this.canvasPoint(event);
+      if (!point) return;
+      const position = (point.x - CALIPER_ORIGIN_X) / PIXELS_PER_MM - this.draggingJawOffset;
       this.adjustJaw(this.draggingJaw, position, true);
+    }
+
+    endJawDrag(event) {
+      if (event.pointerId !== this.draggingJawPointerId) return;
+      this.cancelJawDrag();
+    }
+
+    cancelJawDrag() {
+      this.draggingJaw = null;
+      this.draggingJawPointerId = null;
+      this.draggingJawOffset = 0;
     }
 
     canvasPoint(event) {
@@ -620,9 +642,7 @@
       if (!this.draggingPart || event.pointerId !== this.draggingPointerId) return;
       this.movePartDrag(event);
       this.cancelPartDrag();
-      if (this.part) {
-        this.sortAtPoint(this.part.x + this.part.width / 2, this.part.y + 19.5);
-      }
+      if (this.part) this.sortAtPoint();
     }
 
     cancelPartDrag() {
@@ -631,8 +651,12 @@
       canvas.style.cursor = "";
     }
 
-    sortAtPoint(x, y) {
+    sortAtPoint() {
       this.updateDraftHazards();
+      if (this.part && this.part.needsReposition) {
+        this.setFeedback("error", "Move the workpiece fully clear of the glowing charcoal draft before sorting.");
+        return;
+      }
       if (this.lowerControlsSubmerged()) {
         if (this.part && this.part.phase === "sorting") {
           this.part.x = this.part.targetX;
@@ -641,12 +665,16 @@
         this.setFeedback("neutral", "The lower bins are submerged and offline. Sort with the upper controls or use keys 1–3.");
         return;
       }
+      if (!this.part) return;
+      const part = this.part;
       const zone = this.getSortingZones().find((candidate) =>
-        x >= candidate.x && x <= candidate.x + candidate.width
-        && y >= candidate.y && y <= candidate.y + candidate.height,
+        part.x >= candidate.x
+        && part.x + part.width <= candidate.x + candidate.width
+        && part.y >= candidate.y
+        && part.y + 39 <= candidate.y + candidate.height,
       );
       if (zone) this.sortPart(zone.id);
-      else this.setFeedback("neutral", "Drop the workpiece fully inside a sorting zone.");
+      else this.setFeedback("neutral", "Keep the entire workpiece inside a sorting rim to sort it.");
     }
 
     getSortingZones() {
@@ -655,7 +683,7 @@
         ...zone,
         x: 20 + index * 335,
         y: zone.y + 12,
-        width: 260,
+        width: this.level.sortZoneWidth || 260,
         height: zone.height - 12,
       }));
     }
@@ -756,14 +784,14 @@
       if (jaw === "fixed") {
         const nextPosition = absolute ? value : this.fixedJawPosition + value;
         this.fixedJawPosition = clamp(
-          Math.round(nextPosition * 10) / 10,
+          nextPosition,
           Math.max(0, this.movableJawPosition - MAX_WIDTH),
           Math.min(FIXED_JAW_LIMIT, this.movableJawPosition - MIN_WIDTH),
         );
       } else {
         const nextPosition = absolute ? value : this.movableJawPosition + value;
         this.movableJawPosition = clamp(
-          Math.round(nextPosition * 10) / 10,
+          nextPosition,
           this.fixedJawPosition + MIN_WIDTH,
           Math.min(MAX_SCALE_MM, this.fixedJawPosition + MAX_WIDTH),
         );
@@ -784,16 +812,13 @@
 
     readMeasurement() {
       const gap = Math.max(0, this.movableJawPosition - this.fixedJawPosition);
-      let mainScale = Math.floor(gap + 1e-8);
-      let vernierDivision = Math.round((gap - mainScale) * 10);
-      if (vernierDivision >= 10) {
-        mainScale += 1;
-        vernierDivision = 0;
-      }
+      const tenths = Math.round(gap * 10);
+      const mainScale = Math.floor(tenths / 10);
+      const vernierDivision = tenths - mainScale * 10;
       return {
         mainScale,
         vernierDivision,
-        value: Number((mainScale + vernierDivision / 10).toFixed(1)),
+        value: tenths / 10,
       };
     }
 
@@ -902,6 +927,7 @@
     }
 
     startTutorial() {
+      this.cancelJawDrag();
       this.tutorialPreviousLevel = this.level;
       this.tutorialPreviousLevelId = this.levelId;
       this.tutorialActive = true;
@@ -1029,6 +1055,7 @@
     }
 
     start() {
+      this.cancelJawDrag();
       if (this.tutorialPreviousLevel) {
         this.level = this.tutorialPreviousLevel;
         this.levelId = this.tutorialPreviousLevelId;
@@ -1091,7 +1118,10 @@
       this.updateTutorialGuide();
       if (state === STATES.PLAYING) gameShell.classList.remove("is-level-complete");
       const isActive = state === STATES.PLAYING;
-      if (!isActive) this.cancelPartDrag();
+      if (!isActive) {
+        this.cancelPartDrag();
+        this.cancelJawDrag();
+      }
       overlay.classList.toggle("is-hidden", isActive);
       gameHud.hidden = !isActive;
       jawControlNodes.hidden = !isActive;
@@ -1192,9 +1222,21 @@
       });
 
       if (this.part && this.part.phase === "incoming") {
-        this.part.x = Math.max(this.part.targetX, this.part.x - this.part.speed * delta);
-        if (this.part.x <= this.part.targetX) {
+        const remainingDistance = Math.max(0, this.part.x - this.part.targetX);
+        const acceleration = this.part.speed * 4;
+        const desiredSpeed = Math.min(
+          this.part.speed,
+          Math.sqrt(2 * acceleration * remainingDistance),
+        );
+        this.part.velocityX += clamp(
+          desiredSpeed - this.part.velocityX,
+          -acceleration * delta,
+          acceleration * delta,
+        );
+        this.part.x = Math.max(this.part.targetX, this.part.x - this.part.velocityX * delta);
+        if (this.part.x - this.part.targetX <= 0.5) {
           this.part.x = this.part.targetX;
+          this.part.velocityX = 0;
           this.part.phase = "seating";
           this.part.seatingTime = 0;
         }
@@ -1206,6 +1248,7 @@
           this.part.phase = "ready";
           this.movableJawPosition = this.fixedJawPosition + this.part.initialMeasurement;
           this.adjustmentTimeRemaining = this.level.adjustmentTime || 0;
+          this.part.draftGraceUntil = Math.max(0, this.level.duration - this.timeRemaining) + DRAFT_ENTRY_GRACE_SECONDS;
           this.updateMeasurement();
           this.setFeedback("neutral", `${this.part.shape.name} is seated. Adjust the jaws and record the width.`);
         }
@@ -1276,7 +1319,9 @@
         y: 442,
         targetX,
         speed: PART_SPEED * this.level.speed,
+        velocityX: 0,
         initialMeasurement,
+        draftGraceUntil: 0,
         phase: "incoming",
         seatingTime: 0,
       };
@@ -1799,6 +1844,8 @@
       }
 
       if (part.needsReposition) return;
+      const elapsed = Math.max(0, this.level.duration - this.timeRemaining);
+      if (elapsed < (part.draftGraceUntil || 0)) return;
       const impactZone = draft.zones.find((zone) =>
         zone.phase === "active" && this.partOverlapsDraft(part, zone),
       );
@@ -2484,7 +2531,7 @@
         lowerControlsOffline
           ? "LOWER BINS SUBMERGED · USE UPPER CONTROLS OR KEYS 1–3"
           : this.level.complexSort
-          ? "PRECISION BINS  ·  DROP THE PART INSIDE THE RAISED RIM"
+          ? "PRECISION BINS  ·  KEEP THE WHOLE PART INSIDE THE RIM"
           : "DRAG TO BIN  ·  1–3 SORT  ·  ← → SELECT + ENTER",
         WIDTH / 2,
         this.level.complexSort ? 407 : 396,
