@@ -12,6 +12,8 @@
   const PART_SPEED = 450;
   const SORT_POINTS = 40;
   const SORT_MISTAKE_PENALTY = 25;
+  const TIME_BONUS_PER_SECOND = 2;
+  const LEVEL_ORDER = Object.freeze(["beginner", "cellar", "forge", "furnace"]);
   const SORT_ZONES = Object.freeze([
     Object.freeze({ id: "correct", label: "CORRECT SIZE", x: 30, y: 402, width: 290, height: 118 }),
     Object.freeze({ id: "undersized", label: "UNDERSIZED", x: 335, y: 402, width: 290, height: 118 }),
@@ -95,6 +97,7 @@
   const instructionsMenu = document.querySelector("#instructions-menu");
   const settingsMenu = document.querySelector("#settings-menu");
   const pauseMenu = document.querySelector("#pause-menu");
+  const resultsMenu = document.querySelector("#results-menu");
   const gameHud = document.querySelector("#game-hud");
   const hudLevel = document.querySelector("#hud-level");
   const hudScore = document.querySelector("#hud-score");
@@ -126,6 +129,22 @@
   const tutorialAction = document.querySelector("#tutorial-action");
   const tutorialSkip = document.querySelector("#tutorial-skip");
   const tutorialStart = document.querySelector("#tutorial-start");
+  const resultsEyebrow = document.querySelector("#results-eyebrow");
+  const resultsTitle = document.querySelector("#results-title");
+  const resultsCopy = document.querySelector("#results-copy");
+  const resultsStars = document.querySelector("#results-stars");
+  const earnedStars = resultsStars.querySelector(".stars-earned");
+  const emptyStars = resultsStars.querySelector(".stars-empty");
+  const resultsScore = document.querySelector("#results-score");
+  const resultsAccuracy = document.querySelector("#results-accuracy");
+  const resultsAverageError = document.querySelector("#results-average-error");
+  const resultsTimeBonus = document.querySelector("#results-time-bonus");
+  const resultsParts = document.querySelector("#results-parts");
+  const nextLevelButton = document.querySelector("#next-level-button");
+  const nextLevelLabel = document.querySelector("#next-level-label");
+  const nextLevelDetail = document.querySelector("#next-level-detail");
+  const retryButton = document.querySelector("#retry-button");
+  const gameShell = document.querySelector(".game-shell");
   const menuEyebrow = mainMenu.querySelector(".eyebrow");
   const menuTitle = document.querySelector("#menu-title");
   const menuCopy = document.querySelector("#menu-copy");
@@ -155,6 +174,7 @@
       this.score = 0;
       this.best = this.readBest();
       this.level = LEVELS.beginner;
+      this.levelId = "beginner";
       this.timeRemaining = this.level.duration;
       this.completedRounds = 0;
       this.mistakes = 0;
@@ -174,6 +194,13 @@
       this.tutorialActive = false;
       this.tutorialStep = 0;
       this.tutorialPreviousLevel = null;
+      this.tutorialPreviousLevelId = null;
+      this.measurementAttempts = 0;
+      this.accurateMeasurements = 0;
+      this.totalMeasurementError = 0;
+      this.successEffects = [];
+      this.levelComplete = false;
+      this.levelResults = null;
       this.soundEnabled = true;
       this.soundVolume = 0.35;
       this.audioContext = null;
@@ -276,8 +303,17 @@
             this.resume();
             break;
           case "restart":
+          case "retry":
             this.start();
             break;
+          case "next-level": {
+            const nextLevel = this.nextLevelId();
+            if (nextLevel) {
+              this.selectLevel(nextLevel);
+              this.start();
+            }
+            break;
+          }
           case "main-menu":
             this.showTitleMenu();
             break;
@@ -390,6 +426,7 @@
         instructions: instructionsMenu,
         settings: settingsMenu,
         pause: pauseMenu,
+        results: resultsMenu,
       })) {
         section.hidden = name !== view;
       }
@@ -406,8 +443,12 @@
     }
 
     showTitleMenu() {
-      if (this.tutorialPreviousLevel) this.level = this.tutorialPreviousLevel;
+      if (this.tutorialPreviousLevel) {
+        this.level = this.tutorialPreviousLevel;
+        this.levelId = this.tutorialPreviousLevelId;
+      }
       this.tutorialPreviousLevel = null;
+      this.tutorialPreviousLevelId = null;
       this.tutorialActive = false;
       this.tutorialStep = 0;
       this.updateTutorialGuide();
@@ -558,6 +599,12 @@
       }
 
       const points = SORT_POINTS + (part.measurementPoints || 0);
+      this.successEffects.push({
+        x: part.x + part.width / 2,
+        y: part.y + 19,
+        elapsed: 0,
+        duration: 0.75,
+      });
       part.phase = "sorted";
       part.sortElapsed = 0;
       part.sortStartX = part.x;
@@ -637,6 +684,7 @@
 
     selectLevel(id) {
       if (!LEVELS[id]) return;
+      this.levelId = id;
       this.level = LEVELS[id];
       currentLevelLabel.textContent = this.level.label;
       const title = this.level.label.toLowerCase().replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
@@ -647,6 +695,11 @@
         button.setAttribute("aria-pressed", String(selected));
       }
       this.playTone("menu");
+    }
+
+    nextLevelId() {
+      const nextIndex = LEVEL_ORDER.indexOf(this.levelId) + 1;
+      return nextIndex > 0 && nextIndex < LEVEL_ORDER.length ? LEVEL_ORDER[nextIndex] : null;
     }
 
     updateSoundControls() {
@@ -696,13 +749,21 @@
 
     startTutorial() {
       this.tutorialPreviousLevel = this.level;
+      this.tutorialPreviousLevelId = this.levelId;
       this.tutorialActive = true;
       this.tutorialStep = 0;
+      this.levelId = "beginner";
       this.level = LEVELS.beginner;
       this.score = 0;
       this.timeRemaining = this.level.duration;
       this.completedRounds = 0;
       this.mistakes = 0;
+      this.measurementAttempts = 0;
+      this.accurateMeasurements = 0;
+      this.totalMeasurementError = 0;
+      this.successEffects = [];
+      this.levelComplete = false;
+      this.levelResults = null;
       this.roundFeedback = false;
       this.feedbackTimer = 0;
       this.fixedJawPosition = 10;
@@ -810,8 +871,12 @@
     }
 
     start() {
-      if (this.tutorialPreviousLevel) this.level = this.tutorialPreviousLevel;
+      if (this.tutorialPreviousLevel) {
+        this.level = this.tutorialPreviousLevel;
+        this.levelId = this.tutorialPreviousLevelId;
+      }
       this.tutorialPreviousLevel = null;
+      this.tutorialPreviousLevelId = null;
       this.tutorialActive = false;
       this.tutorialStep = 0;
       this.updateTutorialGuide();
@@ -819,6 +884,12 @@
       this.timeRemaining = this.level.duration;
       this.completedRounds = 0;
       this.mistakes = 0;
+      this.measurementAttempts = 0;
+      this.accurateMeasurements = 0;
+      this.totalMeasurementError = 0;
+      this.successEffects = [];
+      this.levelComplete = false;
+      this.levelResults = null;
       this.roundFeedback = false;
       this.feedbackTimer = 0;
       this.fixedJawPosition = 10;
@@ -858,6 +929,7 @@
     setState(state) {
       this.state = state;
       this.updateTutorialGuide();
+      if (state === STATES.PLAYING) gameShell.classList.remove("is-level-complete");
       const isActive = state === STATES.PLAYING;
       if (!isActive) this.cancelPartDrag();
       overlay.classList.toggle("is-hidden", isActive);
@@ -882,14 +954,32 @@
         this.setMenuView("pause");
         pauseMenu.querySelector('[data-menu-action="resume"]').focus({ preventScroll: true });
       } else if (state === STATES.GAME_OVER) {
-        const completed = this.completedRounds >= this.level.partLimit;
-        menuEyebrow.textContent = completed ? "WORKSHOP OBJECTIVE COMPLETE" : "THE SHIFT IS OVER";
-        menuTitle.textContent = completed
-          ? this.level === LEVELS.beginner ? "A fine first shift." : "A master of the measure."
-          : "Time to reforge.";
-        menuCopy.textContent = `${this.completedRounds} of ${this.level.partLimit} pieces completed · ${this.score} points · ${this.mistakes} ${this.mistakes === 1 ? "mistake" : "mistakes"}.`;
-        this.setMenuView("main");
-        document.querySelector("#menu-play").focus({ preventScroll: true });
+        const result = this.levelResults;
+        const nextLevel = this.nextLevelId();
+        resultsEyebrow.textContent = this.levelComplete ? "LEVEL COMPLETE" : "TIME'S UP";
+        const levelNumber = LEVEL_ORDER.indexOf(this.levelId) + 1;
+        resultsTitle.textContent = this.levelComplete ? `Level ${levelNumber} complete.` : `Level ${levelNumber} · Time to reforge.`;
+        resultsCopy.textContent = this.levelComplete
+          ? `${this.level.label}: ${this.completedRounds} parts sorted. ${this.mistakes} sorting ${this.mistakes === 1 ? "mistake" : "mistakes"}.`
+          : `${this.level.label}: ${this.completedRounds} of ${this.level.partLimit} parts sorted before time ran out.`;
+        earnedStars.textContent = "★".repeat(result.stars);
+        emptyStars.textContent = "☆".repeat(3 - result.stars);
+        resultsStars.setAttribute("aria-label", `${result.stars} out of 3 stars`);
+        resultsScore.textContent = String(this.score).padStart(4, "0");
+        resultsAccuracy.textContent = `${result.accuracy}%`;
+        resultsAverageError.textContent = `${result.averageError.toFixed(2)} mm`;
+        resultsTimeBonus.textContent = this.levelComplete ? `+${result.timeBonus}` : "—";
+        resultsParts.textContent = `${this.completedRounds} / ${this.level.partLimit}`;
+        nextLevelButton.hidden = !this.levelComplete || !nextLevel;
+        nextLevelLabel.textContent = nextLevel
+          ? `Continue to Level ${levelNumber + 1} · ${LEVELS[nextLevel].label}`
+          : "Campaign complete";
+        nextLevelDetail.textContent = nextLevel
+          ? `${LEVELS[nextLevel].partLimit} parts · ±${LEVELS[nextLevel].tolerance.toFixed(2)} mm · ${LEVELS[nextLevel].duration}s`
+          : "All workshops complete";
+        gameShell.classList.toggle("is-level-complete", this.levelComplete);
+        this.setMenuView("results");
+        (nextLevelButton.hidden ? retryButton : nextLevelButton).focus({ preventScroll: true });
       } else {
         this.setMenuView("main");
       }
@@ -910,6 +1000,10 @@
     }
 
     update(delta) {
+      this.successEffects = this.successEffects.filter((effect) => {
+        effect.elapsed += delta;
+        return effect.elapsed < effect.duration;
+      });
       if (this.state !== STATES.PLAYING) return;
       if (!this.tutorialActive) this.timeRemaining = Math.max(0, this.timeRemaining - delta);
       for (const cinder of this.cinders) {
@@ -1025,6 +1119,9 @@
         this.playTone("correct");
         return;
       }
+      this.measurementAttempts += 1;
+      this.totalMeasurementError += error;
+      if (classification === "correct") this.accurateMeasurements += 1;
       this.part.measurementStatus = classification;
       this.part.measurementPoints = 0;
       this.part.phase = "sorting";
@@ -1060,13 +1157,36 @@
     }
 
     finish(completed) {
+      if (this.state !== STATES.PLAYING) return;
+      const timeBonus = completed ? Math.floor(this.timeRemaining) * TIME_BONUS_PER_SECOND : 0;
+      this.score += timeBonus;
+      const accuracy = this.measurementAttempts
+        ? Math.round((this.accurateMeasurements / this.measurementAttempts) * 100)
+        : 0;
+      const averageError = this.measurementAttempts
+        ? this.totalMeasurementError / this.measurementAttempts
+        : 0;
+      const stars = completed
+        ? accuracy >= 90 && this.mistakes === 0 ? 3
+          : accuracy >= 70 && this.mistakes <= 2 ? 2
+            : 1
+        : 0;
+      this.levelComplete = completed;
+      this.levelResults = { accuracy, averageError, timeBonus, stars };
+      if (completed) {
+        this.successEffects.push({
+          x: WIDTH / 2,
+          y: HEIGHT / 2,
+          elapsed: 0,
+          duration: 1.2,
+        });
+      }
       this.playTone(completed ? "correct" : "impact");
       this.best = Math.max(this.best, this.score);
       this.saveBest();
-      menuEyebrow.textContent = completed ? "WORKSHOP OBJECTIVE COMPLETE" : "THE SHIFT IS OVER";
       this.setState(STATES.GAME_OVER);
       gameMessage.textContent = completed
-        ? `${this.level.partLimit} workpieces measured and sorted. Fine work.`
+        ? `Level complete · ${this.levelResults.stars} stars · ${this.levelResults.accuracy}% accurate.`
         : "The shift has ended.";
     }
 
@@ -1156,6 +1276,33 @@
       this.drawBackground(time);
       this.drawCinders(time);
       this.drawCaliper(time);
+      this.drawSuccessEffects();
+    }
+
+    drawSuccessEffects() {
+      for (const effect of this.successEffects) {
+        const progress = effect.elapsed / effect.duration;
+        const distance = 12 + progress * 48;
+        context.save();
+        context.globalAlpha = 1 - progress;
+        context.fillStyle = "#ffd18d";
+        context.shadowColor = "#ff9c57";
+        context.shadowBlur = 14 * (1 - progress);
+        for (let index = 0; index < 8; index++) {
+          const angle = (Math.PI * 2 * index) / 8;
+          const x = effect.x + Math.cos(angle) * distance;
+          const y = effect.y + Math.sin(angle) * distance;
+          const size = 2 + (1 - progress) * 2;
+          context.beginPath();
+          context.moveTo(x, y - size);
+          context.lineTo(x + size * 0.6, y);
+          context.lineTo(x, y + size);
+          context.lineTo(x - size * 0.6, y);
+          context.closePath();
+          context.fill();
+        }
+        context.restore();
+      }
     }
 
     drawCaliper(time) {

@@ -193,6 +193,38 @@
                 </div>
                 <button class="back-button" type="button" data-menu-action="resume"><span aria-hidden="true">←</span> Back to game</button>
               </section>
+
+              <section class="menu-screen results-screen" id="results-menu" aria-labelledby="results-title" hidden>
+                <p class="eyebrow" id="results-eyebrow">LEVEL COMPLETE</p>
+                <h2 id="results-title">Workshop complete.</h2>
+                <p class="menu-copy" id="results-copy">Your results are ready.</p>
+                <div class="result-stars" id="results-stars" role="img" aria-label="0 out of 3 stars"><span class="stars-earned"></span><span class="stars-empty">☆☆☆</span></div>
+                <p class="star-criteria">3 stars: 90% in-tolerance readings and no sorting errors · 2 stars: 70% and at most 2 errors.</p>
+                <div class="result-stats">
+                  <div><span>SCORE</span><strong id="results-score">0000</strong></div>
+                  <div><span>READINGS IN TOLERANCE</span><strong id="results-accuracy">0%</strong></div>
+                  <div><span>AVERAGE ERROR</span><strong id="results-average-error">0.00 mm</strong></div>
+                  <div><span>TIME BONUS</span><strong id="results-time-bonus">—</strong></div>
+                  <div><span>PARTS SORTED</span><strong id="results-parts">0 / 5</strong></div>
+                </div>
+                <div class="menu-actions result-actions">
+                  <button class="menu-button menu-button-primary" id="next-level-button" type="button" data-menu-action="next-level" hidden>
+                    <span class="menu-button-icon" aria-hidden="true">↗</span>
+                    <span class="menu-button-label"><strong id="next-level-label">Continue to Level 2</strong><small id="next-level-detail">Take on a tougher work order</small></span>
+                    <span class="menu-button-arrow" aria-hidden="true">›</span>
+                  </button>
+                  <button class="menu-button" id="retry-button" type="button" data-menu-action="retry">
+                    <span class="menu-button-icon" aria-hidden="true">↻</span>
+                    <span class="menu-button-label"><strong>Retry level</strong><small>Try this work order again</small></span>
+                    <span class="menu-button-arrow" aria-hidden="true">›</span>
+                  </button>
+                  <button class="menu-button" type="button" data-menu-action="main-menu">
+                    <span class="menu-button-icon" aria-hidden="true">⌂</span>
+                    <span class="menu-button-label"><strong>Main Menu</strong><small>Choose another workshop</small></span>
+                    <span class="menu-button-arrow" aria-hidden="true">›</span>
+                  </button>
+                </div>
+              </section>
             </div>
           </section>
           <div class="canvas-vignette" aria-hidden="true"></div>
