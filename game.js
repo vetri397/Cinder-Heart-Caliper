@@ -374,6 +374,14 @@
       };
     }
 
+    classifyMeasurement(measurement) {
+      const tolerance = this.level.tolerance;
+      const boundaryEpsilon = 1e-9;
+      if (measurement < this.targetWidth - tolerance - boundaryEpsilon) return "undersized";
+      if (measurement > this.targetWidth + tolerance + boundaryEpsilon) return "oversized";
+      return "correct";
+    }
+
     selectLevel(id) {
       if (!LEVELS[id]) return;
       this.level = LEVELS[id];
@@ -604,9 +612,15 @@
 
     submitMeasurement() {
       if (this.state !== STATES.PLAYING || this.roundFeedback || !this.part || this.part.phase !== "ready") return;
-      const error = Math.abs(this.readMeasurement().value - this.targetWidth);
-      if (error <= this.level.tolerance) {
-        const points = Math.max(25, Math.round(100 - (error / this.level.tolerance) * 50));
+      const reading = this.readMeasurement();
+      this.measuredWidth = reading.value;
+      const targetWidth = this.targetWidth;
+      const tolerance = this.level.tolerance;
+      const classification = this.classifyMeasurement(reading.value);
+      const error = Math.abs(reading.value - targetWidth);
+      this.part.measurementStatus = classification;
+      if (classification === "correct") {
+        const points = Math.max(25, Math.round(100 - (error / tolerance) * 50));
         this.score += points;
         this.completedRounds += 1;
         this.best = Math.max(this.best, this.score);
@@ -622,19 +636,28 @@
         } else {
           this.createPart();
         }
-        this.setFeedback("success", `Correct — ${previousPart.shape.name.toLowerCase()} within tolerance. +${points} points.`);
+        this.setFeedback(
+          "success",
+          `CORRECT — ${reading.value.toFixed(1)} mm matches target ${targetWidth.toFixed(1)} mm (±${tolerance.toFixed(2)} mm). +${points} points.`,
+          "correct",
+        );
         this.playTone("correct");
       } else {
         this.mistakes += 1;
-        const direction = this.measuredWidth > this.targetWidth ? "Too wide" : "Too narrow";
-        this.setFeedback("error", `${direction} by ${error.toFixed(1)} mm. Adjust and try again.`);
+        const status = classification === "undersized" ? "UNDERSIZED" : "OVERSIZED";
+        this.setFeedback(
+          "error",
+          `${status} — ${reading.value.toFixed(1)} mm measured; target ${targetWidth.toFixed(1)} mm ±${tolerance.toFixed(2)} mm. Not accepted; adjust and try again.`,
+          classification,
+        );
         this.playTone("error");
       }
       this.updateHud();
     }
 
-    setFeedback(tone, message) {
+    setFeedback(tone, message, classification = "none") {
       measurementFeedback.setAttribute("data-tone", tone);
+      measurementFeedback.setAttribute("data-classification", classification);
       feedbackMark.textContent = tone === "success" ? "✓" : tone === "error" ? "!" : "✳";
       feedbackCopy.textContent = message;
       gameMessage.textContent = message;
