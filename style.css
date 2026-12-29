@@ -216,6 +216,32 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
   touch-action: none;
 }
 .jaw-node::after { position: absolute; inset: 5px; border: 1px solid rgba(255, 237, 203, 0.76); border-radius: 50%; content: ""; }
+.jaw-node[data-tooltip]::before,
+[data-tooltip]:not(.jaw-node)::before {
+  position: absolute;
+  z-index: 8;
+  width: max-content;
+  max-width: 190px;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 201, 130, 0.4);
+  border-radius: 4px;
+  background: rgba(20, 19, 23, 0.96);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.45);
+  color: #f2dfc3;
+  content: attr(data-tooltip);
+  font: 9px/1.4 "Segoe UI", Arial, sans-serif;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 120ms ease, transform 120ms ease, visibility 120ms ease;
+}
+[data-tooltip]:not(.jaw-node) { position: relative; }
+.jaw-node[data-tooltip]::before { bottom: calc(100% + 7px); left: 50%; transform: translate(-50%, 3px); }
+[data-tooltip]:not(.jaw-node)::before { top: calc(100% + 6px); left: 50%; transform: translate(-50%, -3px); }
+.jaw-node[data-tooltip]:hover::before,
+.jaw-node[data-tooltip]:focus-visible::before,
+[data-tooltip]:not(.jaw-node):hover::before,
+[data-tooltip]:not(.jaw-node):focus-visible::before { opacity: 1; transform: translate(-50%, 0); visibility: visible; }
 .jaw-node-movable { border-color: #ffc982; background: radial-gradient(circle at 35% 30%, #f6ce91, #875b3d 70%); box-shadow: 0 0 0 3px rgba(13, 15, 19, 0.72), 0 0 15px rgba(255, 168, 93, 0.72); }
 .jaw-node-fine { width: 18px; height: 18px; border-color: #9cd4cf; background: radial-gradient(circle at 35% 30%, #b9e4d8, #356b68 70%); box-shadow: 0 0 0 3px rgba(13, 15, 19, 0.72), 0 0 14px rgba(125, 218, 201, 0.65); }
 .jaw-node-inside { width: 19px; height: 19px; border-color: #e5b9ef; background: radial-gradient(circle at 35% 30%, #efd5f2, #764c80 70%); box-shadow: 0 0 0 3px rgba(13, 15, 19, 0.72), 0 0 14px rgba(218, 151, 234, 0.62); }
@@ -272,7 +298,9 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
 .caliper-control input { grid-column: 1; width: 100%; height: 5px; margin: 3px 0; accent-color: #e8ad69; cursor: ew-resize; }
 .caliper-control input:disabled { cursor: not-allowed; opacity: 0.45; }
 .record-button { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 31px; padding: 6px 10px; border: 1px solid rgba(255, 203, 139, 0.38); border-radius: 4px; background: linear-gradient(105deg, rgba(157, 88, 48, 0.65), rgba(117, 72, 45, 0.5)); color: #fff0da; cursor: pointer; font-size: 10px; font-weight: 600; }
+.record-button { transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease; }
 .record-button:hover:not(:disabled) { border-color: rgba(255, 219, 168, 0.7); background: linear-gradient(105deg, rgba(185, 105, 55, 0.8), rgba(133, 80, 46, 0.7)); }
+.record-button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(209, 121, 59, 0.2); }
 .record-button:disabled { cursor: wait; opacity: 0.55; }
 .record-button kbd { color: #f1c794; font: 8px Consolas, "Courier New", monospace; }
 .measurement-feedback { display: flex; align-items: center; gap: 8px; min-height: 23px; margin: 0; padding: 4px 8px; border-left: 2px solid #bc986d; background: rgba(255, 255, 255, 0.025); color: #c7b9a9; font-size: 10px; }
@@ -479,21 +507,20 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
   .volume-setting { gap: 6px; margin-bottom: 9px; }
   .game-hud { top: 6px; right: 6px; left: 6px; gap: 6px; max-height: calc(100% - 12px); padding: 8px; }
   .water-warning { grid-template-columns: auto auto minmax(24px, 1fr) auto; gap: 5px; padding: 3px 5px; }
-  .water-warning-label { font-size: 6px; }
-  .water-level-display { font-size: 7px; }
-  .water-countdown { font-size: 7px; }
+  .water-warning-label { font-size: 7px; }
+  .water-level-display { font-size: 8px; }
+  .water-countdown { font-size: 8px; }
   .draft-warning { grid-template-columns: auto auto 1fr; gap: 5px; padding: 3px 5px; }
-  .draft-warning-label, .draft-status, .draft-countdown { font-size: 6px; }
+  .draft-warning-label, .draft-status, .draft-countdown { font-size: 7px; }
   .combined-hazard-warning { grid-template-columns: 1fr; gap: 3px; padding: 4px 6px; }
-  .combined-hazard-label { font-size: 6px; }
-  .combined-hazard-warning strong { font-size: 7px; }
+  .combined-hazard-label, .combined-hazard-warning strong { font-size: 8px; }
   .upper-sorting-controls { gap: 4px; padding: 5px; }
   .upper-sort-buttons { gap: 3px; }
-  .upper-sort-buttons button { min-height: 25px; padding: 3px 5px; font-size: 7px; }
+  .upper-sort-buttons button { min-height: 27px; padding: 3px 5px; font-size: 8px; }
   .upper-sort-buttons kbd { display: none; }
   .hud-overview { grid-template-columns: 1fr 0.55fr 0.55fr; gap: 7px; }
   .hud-progress { grid-column: 1 / -1; }
-  .hud-label { font-size: 7px; }
+  .hud-label { font-size: 8px; }
   .hud-level > strong { font-size: 9px; }
   .hud-stat > strong { font-size: 12px; }
   .measurement-readings { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
@@ -503,14 +530,31 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
   .station-track { gap: 3px; }
   .station-step { gap: 4px; padding: 4px; }
   .station-number { font-size: 8px; }
-  .station-copy strong { font-size: 6px; }
-  .station-copy small { font-size: 6px; }
+  .station-copy strong { font-size: 7px; }
+  .station-copy small { font-size: 7px; }
   .adjustment-timer { font-size: 6px; }
   .caliper-control { grid-template-columns: 1fr; gap: 5px; }
   .caliper-control input { grid-column: 1; grid-row: 2; }
   .record-button { grid-column: 1; grid-row: 3; min-height: 27px; }
   .measurement-feedback { font-size: 9px; }
   .page-note { margin-top: 13px; }
+}
+
+@media (min-width: 561px) and (max-height: 700px) {
+  .page { padding-top: 12px; padding-bottom: 12px; }
+  .page-header { margin-bottom: 11px; }
+  .game-shell { max-width: min(100%, 930px); margin: 0 auto; }
+  .game-topbar { height: 39px; }
+  .game-footer { min-height: 44px; }
+  .page-note { display: none; }
+}
+
+@media (min-width: 561px) and (max-height: 560px) {
+  .game-shell { max-width: min(100%, 700px); }
+  .page { padding-top: 7px; padding-bottom: 7px; }
+  .page-header { margin-bottom: 7px; }
+  .game-topbar { height: 34px; }
+  .game-footer { min-height: 39px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

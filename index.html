@@ -24,11 +24,11 @@
             <span class="live-dot" aria-hidden="true"></span>
             <span id="workshop-room-label">BEGINNER WORKSHOP</span>
           </div>
-          <div class="topbar-hint" id="control-hint">ADJUST ← → · RECORD ENTER</div>
+          <div class="topbar-hint" id="control-hint" title="Use the mouse or arrow keys to adjust the caliper. Press Enter to record and P to pause.">ADJUST ← → · RECORD ENTER</div>
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game-canvas" tabindex="0" aria-label="A glowing blacksmith workshop. Adjust the caliper opening to match the target width, record your measurement, then sort the workpiece into the matching bin." role="img">
+          <canvas id="game-canvas" tabindex="0" aria-label="A glowing blacksmith workshop. Adjust the caliper opening to match the target width, record your measurement, then sort the workpiece into the matching bin." title="Drag the caliper jaws to adjust. Use arrow keys to fine-adjust, Enter to record, and 1, 2, or 3 to sort." role="img">
             Your browser does not support the HTML canvas element.
           </canvas>
           <section class="game-hud" id="game-hud" aria-label="Measurement dashboard" hidden>
@@ -61,9 +61,9 @@
             <div class="upper-sorting-controls" id="upper-sorting-controls" hidden>
               <p class="upper-sort-status" id="upper-sort-status">LOWER LEVERS SUBMERGED · USE UPPER CONTROLS</p>
               <div class="upper-sort-buttons" role="group" aria-label="Upper sorting controls">
-                <button type="button" data-upper-sort="correct" aria-pressed="true" disabled>Correct Size <kbd>1</kbd></button>
-                <button type="button" data-upper-sort="undersized" aria-pressed="false" disabled>Undersized <kbd>2</kbd></button>
-                <button type="button" data-upper-sort="oversized" aria-pressed="false" disabled>Oversized <kbd>3</kbd></button>
+                  <button type="button" data-upper-sort="correct" data-tooltip="Sort as correctly sized" aria-pressed="true" aria-keyshortcuts="1" title="Sort this part as correctly sized" disabled>Correct Size <kbd>1</kbd></button>
+                  <button type="button" data-upper-sort="undersized" data-tooltip="Sort as undersized" aria-pressed="false" aria-keyshortcuts="2" title="Sort this part as undersized" disabled>Undersized <kbd>2</kbd></button>
+                  <button type="button" data-upper-sort="oversized" data-tooltip="Sort as oversized" aria-pressed="false" aria-keyshortcuts="3" title="Sort this part as oversized" disabled>Oversized <kbd>3</kbd></button>
               </div>
             </div>
             <div class="measurement-readings">
@@ -97,8 +97,8 @@
                 <span>CALIPER APERTURE</span>
                 <output id="measurement-output" for="measurement-input">—</output>
               </label>
-              <input id="measurement-input" type="range" min="8" max="50" step="0.1" value="20" aria-label="Adjust measured width in millimeters">
-              <button class="record-button" id="record-button" type="button">Record measurement <kbd>ENTER</kbd></button>
+              <input id="measurement-input" type="range" min="8" max="50" step="0.1" value="20" aria-label="Adjust measured width in millimeters" aria-keyshortcuts="ArrowLeft ArrowRight" data-tooltip="Adjust in 0.1 mm steps" title="Drag or use the arrow keys for 0.1 mm adjustments">
+              <button class="record-button" id="record-button" type="button" aria-keyshortcuts="Enter" data-tooltip="Record and classify this reading" title="Record the caliper reading and classify the workpiece">Record measurement <kbd>ENTER</kbd></button>
             </div>
             <p class="measurement-feedback" id="measurement-feedback" data-tone="neutral" role="status" aria-live="polite">
               <span class="feedback-mark" aria-hidden="true">✳</span>
@@ -137,22 +137,22 @@
                 <p class="menu-copy" id="menu-copy">Measure and sort five simple metal parts. No hazards, just practice with the caliper.</p>
                 <div class="current-level">SELECTED LEVEL <span id="current-level-label">BEGINNER WORKSHOP</span></div>
                 <nav class="menu-actions" aria-label="Main menu">
-                  <button class="menu-button menu-button-primary" id="menu-play" type="button" data-menu-action="play">
+                  <button class="menu-button menu-button-primary" id="menu-play" type="button" data-menu-action="play" data-tooltip="Start the selected workshop" title="Start the selected workshop">
                     <span class="menu-button-icon" aria-hidden="true">▶</span>
                     <span class="menu-button-label"><strong>Play</strong><small>Start your selected workshop</small></span>
                     <span class="menu-button-arrow" aria-hidden="true">↗</span>
                   </button>
-                  <button class="menu-button" type="button" data-menu-action="levels">
+                  <button class="menu-button" type="button" data-menu-action="levels" data-tooltip="Choose an unlocked workshop" title="Choose an unlocked workshop">
                     <span class="menu-button-icon" aria-hidden="true">⌁</span>
                     <span class="menu-button-label"><strong>Level Selection</strong><small>Choose your tolerance</small></span>
                     <span class="menu-button-arrow" aria-hidden="true">›</span>
                   </button>
-                  <button class="menu-button" type="button" data-menu-action="instructions">
+                  <button class="menu-button" type="button" data-menu-action="instructions" data-tooltip="Review measurement and sorting controls" title="Review measurement and sorting controls">
                     <span class="menu-button-icon" aria-hidden="true">✳</span>
                     <span class="menu-button-label"><strong>Instructions</strong><small>Learn the ways of the forge</small></span>
                     <span class="menu-button-arrow" aria-hidden="true">›</span>
                   </button>
-                  <button class="menu-button" type="button" data-menu-action="settings">
+                  <button class="menu-button" type="button" data-menu-action="settings" data-tooltip="Adjust ambience, music, and effects" title="Adjust ambience, music, and effects">
                     <span class="menu-button-icon" aria-hidden="true">⚙</span>
                     <span class="menu-button-label"><strong>Sound Settings</strong><small>Ambient tones &amp; effects</small></span>
                     <span class="menu-button-arrow" aria-hidden="true">›</span>
@@ -206,15 +206,15 @@
                 <p class="eyebrow">MAKE YOURSELF AT HOME</p>
                 <h2 id="settings-title">Sound settings.</h2>
                 <div class="setting-row">
-                  <div><strong>Forge sounds</strong><small>Soft tones for measurements and menus</small></div>
-                  <button class="sound-toggle" id="sound-toggle" type="button" aria-pressed="true">
+                  <div><strong>Forge sounds</strong><small>Ambient fire, a quiet music bed, and responsive workshop effects</small></div>
+                  <button class="sound-toggle" id="sound-toggle" type="button" data-tooltip="Mute or enable all workshop audio" aria-pressed="true" title="Mute or enable all workshop audio">
                     <span class="toggle-indicator" aria-hidden="true"></span>
                     <span id="sound-toggle-label">On</span>
                   </button>
                 </div>
                 <label class="volume-setting" for="sound-volume">
                   <span><strong>Volume</strong><output id="volume-value" for="sound-volume">35%</output></span>
-                  <input id="sound-volume" type="range" min="0" max="100" value="35">
+                  <input id="sound-volume" type="range" min="0" max="100" value="35" title="Set the master volume for ambience, music, and sound effects">
                 </label>
                 <button class="back-button" type="button" data-menu-action="back"><span aria-hidden="true">←</span> Back to menu</button>
               </section>
@@ -224,17 +224,17 @@
                 <h2 id="pause-title" tabindex="-1">The work can wait.</h2>
                 <p class="menu-copy" id="pause-copy">Your caliper and workpiece are right where you left them.</p>
                 <div class="menu-actions">
-                  <button class="menu-button menu-button-primary" type="button" data-menu-action="resume">
+                  <button class="menu-button menu-button-primary" type="button" data-menu-action="resume" title="Resume the current workshop">
                     <span class="menu-button-icon" aria-hidden="true">▶</span>
                     <span class="menu-button-label"><strong>Resume</strong><small>Back to the workbench</small></span>
                     <span class="menu-button-arrow" aria-hidden="true">↗</span>
                   </button>
-                  <button class="menu-button" type="button" data-menu-action="restart">
+                  <button class="menu-button" type="button" data-menu-action="restart" title="Restart this workshop">
                     <span class="menu-button-icon" aria-hidden="true">↻</span>
                     <span class="menu-button-label"><strong>Restart</strong><small>Start this level over</small></span>
                     <span class="menu-button-arrow" aria-hidden="true">›</span>
                   </button>
-                  <button class="menu-button" type="button" data-menu-action="main-menu">
+                  <button class="menu-button" type="button" data-menu-action="main-menu" title="Return to the workshop menu">
                     <span class="menu-button-icon" aria-hidden="true">⌂</span>
                     <span class="menu-button-label"><strong>Main Menu</strong><small>Leave this run behind</small></span>
                     <span class="menu-button-arrow" aria-hidden="true">›</span>
@@ -258,17 +258,17 @@
                   <div><span>CAMPAIGN TOTAL</span><strong id="results-campaign-score">0000</strong></div>
                 </div>
                 <div class="menu-actions result-actions">
-                  <button class="menu-button menu-button-primary" id="next-level-button" type="button" data-menu-action="next-level" hidden>
+                  <button class="menu-button menu-button-primary" id="next-level-button" type="button" data-menu-action="next-level" title="Continue to the next unlocked workshop" hidden>
                     <span class="menu-button-icon" aria-hidden="true">↗</span>
                     <span class="menu-button-label"><strong id="next-level-label">Continue to Level 2</strong><small id="next-level-detail">Take on a tougher work order</small></span>
                     <span class="menu-button-arrow" aria-hidden="true">›</span>
                   </button>
-                  <button class="menu-button" id="retry-button" type="button" data-menu-action="retry">
+                  <button class="menu-button" id="retry-button" type="button" data-menu-action="retry" title="Retry this workshop">
                     <span class="menu-button-icon" aria-hidden="true">↻</span>
                     <span class="menu-button-label"><strong>Retry level</strong><small>Try this work order again</small></span>
                     <span class="menu-button-arrow" aria-hidden="true">›</span>
                   </button>
-                  <button class="menu-button" type="button" data-menu-action="main-menu">
+                  <button class="menu-button" type="button" data-menu-action="main-menu" title="Return to the workshop menu">
                     <span class="menu-button-icon" aria-hidden="true">⌂</span>
                     <span class="menu-button-label"><strong>Main Menu</strong><small>Choose another workshop</small></span>
                     <span class="menu-button-arrow" aria-hidden="true">›</span>
@@ -288,9 +288,9 @@
             <p class="tutorial-reading" id="tutorial-reading">MAIN SCALE 16 mm + VERNIER 0 × 0.1 mm = 16.0 mm</p>
           </div>
           <div class="tutorial-actions">
-            <button class="record-button" id="tutorial-action" type="button">Continue</button>
-            <button class="back-button" id="tutorial-skip" type="button">Skip tutorial · Start game</button>
-            <button class="record-button" id="tutorial-start" type="button" hidden>Start game</button>
+            <button class="record-button" id="tutorial-action" type="button" title="Advance to the next tutorial step">Continue</button>
+            <button class="back-button" id="tutorial-skip" type="button" title="Skip practice and start your selected workshop">Skip tutorial · Start game</button>
+            <button class="record-button" id="tutorial-start" type="button" title="Start a fresh run at your selected level" hidden>Start game</button>
           </div>
         </section>
 
@@ -298,9 +298,9 @@
           <div class="score-display"><span class="footer-label">BEST</span><span id="best-score">00</span></div>
           <p class="game-message" id="game-message">Set the jaws and make a precise cut.</p>
           <div class="footer-controls">
-            <button class="footer-control" id="main-menu-button" type="button" hidden>⌂ <span>Menu</span></button>
-            <button class="footer-control" id="restart-button" type="button" hidden>↻ <span>Restart</span></button>
-            <button class="footer-control footer-pause" id="pause-button" type="button" aria-label="Pause game" title="Pause game" hidden>Ⅱ <span>Pause</span></button>
+            <button class="footer-control" id="main-menu-button" type="button" title="Return to the workshop menu" hidden>⌂ <span>Menu</span></button>
+            <button class="footer-control" id="restart-button" type="button" aria-keyshortcuts="R" title="Restart this level" hidden>↻ <span>Restart</span></button>
+            <button class="footer-control footer-pause" id="pause-button" type="button" aria-label="Pause game" aria-keyshortcuts="Escape P" title="Pause or resume the workshop" hidden>Ⅱ <span>Pause</span></button>
           </div>
         </footer>
       </section>

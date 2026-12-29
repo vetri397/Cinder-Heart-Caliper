@@ -254,15 +254,25 @@
       this.accurateMeasurements = 0;
       this.totalMeasurementError = 0;
       this.successEffects = [];
+      this.particles = [];
+      this.hudUpdateElapsed = 0;
       this.levelComplete = false;
       this.levelResults = null;
       this.pausedFromState = STATES.PLAYING;
       this.unlockSaveWarning = false;
       this.lastAnnouncedWaterStage = -1;
+      this.lastWaterSwitchWarningStage = -1;
       this.lastAnnouncedDraftPhase = "";
       this.soundEnabled = true;
       this.soundVolume = 0.35;
       this.audioContext = null;
+      this.audioBus = null;
+      this.musicNoteIndex = 0;
+      this.sfxBusyUntil = 0;
+      this.lastCaliperSoundAt = 0;
+      this.prefersReducedMotion = Boolean(
+        window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      );
       this.lastFrame = 0;
       this.resizeObserver = new ResizeObserver(() => this.resizeCanvas());
       this.resizeObserver.observe(canvas.parentElement);
@@ -337,6 +347,7 @@
         const width = Number(measurementInput.value);
         this.movableJawPosition = this.fixedJawPosition + width;
         this.updateMeasurement();
+        this.playCaliperTick();
         this.updateHud();
       });
       canvas.addEventListener("pointerdown", (event) => this.beginPartDrag(event));
@@ -375,18 +386,22 @@
             this.start("new");
             break;
           case "levels":
+            this.playTone("menu");
             this.openMenu("levels", button);
             break;
           case "instructions":
+            this.playTone("menu");
             this.openMenu("instructions", button);
             break;
           case "start-tutorial":
             this.startTutorial();
             break;
           case "settings":
+            this.playTone("menu");
             this.openMenu("settings", button);
             break;
           case "back":
+            this.playTone("menu");
             this.showMainMenu(true);
             break;
           case "resume":
@@ -418,6 +433,8 @@
         this.soundVolume = Number(soundVolume.value) / 100;
         volumeValue.value = `${soundVolume.value}%`;
         volumeValue.textContent = `${soundVolume.value}%`;
+        if (this.soundEnabled && this.soundVolume > 0) this.ensureAudio();
+        this.applyMasterVolume();
       });
       window.addEventListener("keydown", (event) => {
         const key = event.key.toLowerCase();
@@ -551,6 +568,7 @@
       this.resetRunData("new");
       this.updateTutorialGuide();
       this.setState(STATES.TITLE);
+      this.playTone("menu");
       gameMessage.textContent = "Choose a workshop and fire up the forge.";
       document.querySelector("#menu-play").focus({ preventScroll: true });
     }
@@ -699,6 +717,7 @@
       if (!zone) return;
       if (this.tutorialActive) {
         if (category !== classification) {
+          this.spawnEffect("error", part.x + part.width / 2, part.y + 18);
           part.x = part.targetX;
           part.y = 328;
           const expectedZone = SORT_ZONES.find((candidate) => candidate.id === classification);
@@ -719,13 +738,15 @@
         this.part = null;
         this.tutorialStep = 3;
         this.setFeedback("success", "Tutorial complete. Start a fresh game when you’re ready.", classification);
+        this.spawnEffect("success", part.x + part.width / 2, part.y + 18);
         this.updateTutorialGuide();
         this.updateHud();
         tutorialStart.focus({ preventScroll: true });
-        this.playTone("correct");
+        this.playTone("sort");
         return;
       }
       if (category !== classification) {
+        this.spawnEffect("error", part.x + part.width / 2, part.y + 18);
         this.score -= this.level.sortPenalty;
         this.mistakes += 1;
         part.x = part.targetX;
@@ -748,6 +769,7 @@
         elapsed: 0,
         duration: 0.75,
       });
+      this.spawnEffect("success", part.x + part.width / 2, part.y + 18);
       part.phase = "sorted";
       part.sortElapsed = 0;
       part.sortStartX = part.x;
@@ -768,12 +790,14 @@
         `Sorted ${zone.label.toLowerCase()} correctly. +${points} points.`,
         classification,
       );
-      this.playTone("correct");
+      this.playTone("sort");
       this.updateHud();
     }
 
     adjustJaw(jaw, value, absolute = false) {
       if (!this.isGameplayState() || this.roundFeedback || !this.part || this.part.phase !== "ready") return;
+      const previousFixedJaw = this.fixedJawPosition;
+      const previousMovableJaw = this.movableJawPosition;
       if (jaw === "fixed") {
         const nextPosition = absolute ? value : this.fixedJawPosition + value;
         this.fixedJawPosition = clamp(
@@ -793,6 +817,10 @@
         this.part.targetX = CALIPER_ORIGIN_X + this.fixedJawPosition * PIXELS_PER_MM + 5;
         this.part.x = this.part.targetX;
       }
+      if (
+        Math.abs(this.fixedJawPosition - previousFixedJaw) > 0.001
+        || Math.abs(this.movableJawPosition - previousMovableJaw) > 0.001
+      ) this.playCaliperTick();
       this.updateMeasurement();
       if (jaw === "fixed") this.tryClearDraftReposition();
       this.updateHud();
@@ -881,43 +909,278 @@
       soundVolume.value = String(Math.round(this.soundVolume * 100));
       volumeValue.value = `${soundVolume.value}%`;
       volumeValue.textContent = `${soundVolume.value}%`;
+      this.applyMasterVolume();
+    }
+
+    applyMasterVolume() {
+      if (!this.audioBus) return;
+      const target = this.soundEnabled ? this.soundVolume : 0;
+      this.audioBus.master.gain.setTargetAtTime(
+        target,
+        this.audioContext.currentTime,
+        0.035,
+      );
+    }
+
+    disableAudio(error, message) {
+      console.warn(message, error);
+      const failedContext = this.audioContext;
+      this.audioContext = null;
+      this.audioBus = null;
+      this.soundEnabled = false;
+      this.updateSoundControls();
+      if (failedContext && failedContext.state !== "closed" && typeof failedContext.close === "function") {
+        try {
+          const closing = failedContext.close();
+          if (closing && typeof closing.catch === "function") {
+            closing.catch((closeError) => console.warn("Could not close failed workshop audio.", closeError));
+          }
+        } catch (closeError) {
+          console.warn("Could not close failed workshop audio.", closeError);
+        }
+      }
     }
 
     toggleSound() {
       this.soundEnabled = !this.soundEnabled;
+      if (this.soundEnabled && this.soundVolume > 0) this.ensureAudio();
       this.updateSoundControls();
-      this.playTone("menu");
+      if (this.soundEnabled) this.playTone("menu");
+    }
+
+    playCaliperTick() {
+      const now = performance.now();
+      if (now - this.lastCaliperSoundAt < 75) return;
+      this.lastCaliperSoundAt = now;
+      this.playTone("caliper");
+    }
+
+    ensureAudio() {
+      if (!this.soundEnabled || this.soundVolume <= 0) return false;
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return false;
+      if (!this.audioContext) {
+        try {
+          this.audioContext = new AudioContextClass();
+          const master = this.audioContext.createGain();
+          const music = this.audioContext.createGain();
+          const ambience = this.audioContext.createGain();
+          const effects = this.audioContext.createGain();
+          master.gain.value = this.soundVolume;
+          music.gain.value = 0.2;
+          ambience.gain.value = 0.55;
+          effects.gain.value = 0.8;
+          music.connect(master);
+          ambience.connect(master);
+          effects.connect(master);
+          master.connect(this.audioContext.destination);
+          this.audioBus = {
+            master,
+            music,
+            ambience,
+            effects,
+            noiseBuffer: null,
+            musicNextAt: this.audioContext.currentTime + 0.25,
+          };
+          this.startForgeAmbience();
+        } catch (error) {
+          this.disableAudio(error, "Workshop audio setup failed; continuing without audio.");
+          return false;
+        }
+      }
+      if (this.audioContext.state === "suspended") {
+        try {
+          this.audioContext.resume().catch((error) => {
+            console.warn("Could not resume workshop audio.", error);
+          });
+        } catch (error) {
+          console.warn("Could not resume workshop audio.", error);
+        }
+      }
+      return true;
+    }
+
+    startForgeAmbience() {
+      const sampleCount = this.audioContext.sampleRate;
+      const noiseBuffer = this.audioContext.createBuffer(1, sampleCount, sampleCount);
+      const channel = noiseBuffer.getChannelData(0);
+      for (let index = 0; index < channel.length; index++) {
+        channel[index] = (Math.random() * 2 - 1) * 0.22;
+      }
+      const noise = this.audioContext.createBufferSource();
+      const filter = this.audioContext.createBiquadFilter();
+      const noiseGain = this.audioContext.createGain();
+      noise.buffer = noiseBuffer;
+      noise.loop = true;
+      this.audioBus.noiseBuffer = noiseBuffer;
+      filter.type = "lowpass";
+      filter.frequency.value = 360;
+      noiseGain.gain.value = 0.055;
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(this.audioBus.ambience);
+      noise.start();
+
+      const crackleFilter = this.audioContext.createBiquadFilter();
+      const crackleGain = this.audioContext.createGain();
+      crackleFilter.type = "highpass";
+      crackleFilter.frequency.value = 1450;
+      crackleGain.gain.value = 0.018;
+      noise.connect(crackleFilter);
+      crackleFilter.connect(crackleGain);
+      crackleGain.connect(this.audioBus.ambience);
+
+      const furnaceHum = this.audioContext.createOscillator();
+      const humGain = this.audioContext.createGain();
+      furnaceHum.type = "sine";
+      furnaceHum.frequency.value = 58;
+      humGain.gain.value = 0.035;
+      furnaceHum.connect(humGain);
+      humGain.connect(this.audioBus.ambience);
+      furnaceHum.start();
+    }
+
+    scheduleAudioNote(frequency, startAt, duration, type, amplitude, destination, endFrequency) {
+      const oscillator = this.audioContext.createOscillator();
+      const gain = this.audioContext.createGain();
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency, startAt);
+      if (endFrequency) oscillator.frequency.linearRampToValueAtTime(endFrequency, startAt + duration);
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.linearRampToValueAtTime(amplitude, startAt + Math.min(0.025, duration * 0.25));
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+      oscillator.connect(gain);
+      gain.connect(destination);
+      oscillator.start(startAt);
+      oscillator.stop(startAt + duration + 0.01);
+    }
+
+    scheduleImpactNoise(startAt, duration, amplitude) {
+      const source = this.audioContext.createBufferSource();
+      const filter = this.audioContext.createBiquadFilter();
+      const gain = this.audioContext.createGain();
+      source.buffer = this.audioBus.noiseBuffer;
+      filter.type = "bandpass";
+      filter.frequency.value = 1650;
+      filter.Q.value = 0.75;
+      gain.gain.setValueAtTime(amplitude, startAt);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.audioBus.effects);
+      source.start(startAt);
+      source.stop(startAt + duration + 0.01);
+    }
+
+    updateAudio() {
+      if (!this.audioBus || !this.soundEnabled || this.soundVolume <= 0) return;
+      try {
+        const now = this.audioContext.currentTime;
+        if (now < this.audioBus.musicNextAt) return;
+        if (this.audioBus.musicNextAt < now - 0.25) this.audioBus.musicNextAt = now + 0.05;
+        const sequence = [110, 164.81, 196, 146.83, 220, 164.81, 130.81, 196];
+        const frequency = sequence[this.musicNoteIndex % sequence.length];
+        const noteStart = this.audioBus.musicNextAt;
+        this.scheduleAudioNote(frequency, noteStart, 0.78, "sine", 0.17, this.audioBus.music);
+        this.scheduleAudioNote(frequency * 2, noteStart, 0.48, "triangle", 0.035, this.audioBus.music);
+        this.musicNoteIndex += 1;
+        this.audioBus.musicNextAt = noteStart + 1.25;
+      } catch (error) {
+        this.disableAudio(error, "Workshop music playback failed; continuing without audio.");
+      }
     }
 
     playTone(kind) {
-      if (!this.soundEnabled || this.soundVolume <= 0) return;
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) return;
-      if (!this.audioContext) this.audioContext = new AudioContextClass();
-      if (this.audioContext.state === "suspended") {
-        this.audioContext.resume().catch((error) => {
-          console.warn("Could not resume forge audio.", error);
-        });
+      if (!this.soundEnabled || this.soundVolume <= 0 || !this.ensureAudio()) return;
+      const cues = {
+        menu: { notes: [[420, 0.075, "sine", 0.16]] },
+        start: { notes: [[330, 0.12, "triangle", 0.18], [495, 0.15, "sine", 0.18]] },
+        caliper: { notes: [[880, 0.035, "square", 0.045]] },
+        measure: { notes: [[523.25, 0.095, "sine", 0.18], [659.25, 0.11, "sine", 0.16]] },
+        sort: { notes: [[392, 0.08, "triangle", 0.16], [587.33, 0.12, "sine", 0.18]] },
+        correct: { notes: [[587.33, 0.085, "sine", 0.16], [783.99, 0.12, "sine", 0.18]] },
+        error: { notes: [[250, 0.11, "triangle", 0.16], [185, 0.12, "sine", 0.14]] },
+        warning: { notes: [[740, 0.07, "triangle", 0.1], [554.37, 0.08, "triangle", 0.09]] },
+        impact: { notes: [[125, 0.16, "triangle", 0.18]] },
+        collision: { notes: [[110, 0.18, "triangle", 0.22], [220, 0.08, "square", 0.06]] },
+        success: { notes: [[523.25, 0.13, "sine", 0.18], [659.25, 0.13, "sine", 0.17], [783.99, 0.2, "sine", 0.18]] },
+        victory: { notes: [[523.25, 0.14, "sine", 0.18], [659.25, 0.14, "sine", 0.18], [783.99, 0.14, "sine", 0.18], [1046.5, 0.25, "triangle", 0.17]] },
+        failure: { notes: [[392, 0.13, "triangle", 0.16], [293.66, 0.15, "triangle", 0.16], [196, 0.24, "sine", 0.14]] },
+      };
+      const cue = cues[kind] || cues.menu;
+      try {
+        const now = this.audioContext.currentTime;
+        const startAt = Math.max(now + 0.006, this.sfxBusyUntil);
+        if (startAt - now > 0.32 && !["victory", "failure", "collision"].includes(kind)) return;
+        let cursor = startAt;
+        for (const [frequency, duration, type, amplitude] of cue.notes) {
+          this.scheduleAudioNote(
+            frequency,
+            cursor,
+            duration,
+            type,
+            amplitude,
+            this.audioBus.effects,
+            kind === "caliper" ? frequency * 0.92 : undefined,
+          );
+          cursor += duration + 0.018;
+        }
+        if (["sort", "collision", "impact"].includes(kind)) {
+          this.scheduleImpactNoise(startAt, kind === "sort" ? 0.075 : 0.13, kind === "sort" ? 0.15 : 0.24);
+        }
+        this.sfxBusyUntil = cursor;
+      } catch (error) {
+        this.disableAudio(error, "Workshop sound playback failed; continuing without audio.");
       }
-
-      const tones = { menu: 390, start: 520, correct: 760, error: 190, impact: 145 };
-      const duration = kind === "correct" ? 0.16 : 0.11;
-      const oscillator = this.audioContext.createOscillator();
-      const gain = this.audioContext.createGain();
-      const now = this.audioContext.currentTime;
-      oscillator.type = kind === "impact" ? "triangle" : "sine";
-      oscillator.frequency.setValueAtTime(tones[kind] || tones.menu, now);
-      gain.gain.setValueAtTime(Math.max(0.0001, this.soundVolume * 0.12), now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-      oscillator.connect(gain);
-      gain.connect(this.audioContext.destination);
-      oscillator.start(now);
-      oscillator.stop(now + duration);
     }
 
     seedScene() {
       this.cinders = [];
       for (let i = 0; i < this.level.cinders; i++) this.spawnCinder();
+    }
+
+    spawnEffect(kind, x, y) {
+      const styles = {
+        measurement: { colors: ["#b8e3c0", "#f7d08d", "#fff0ce"], count: 10, speed: 66, life: 0.48 },
+        error: { colors: ["#ff795f", "#ffc17c", "#f0ded0"], count: 9, speed: 58, life: 0.42 },
+        success: { colors: ["#ffcc80", "#a8d8a6", "#fff0ce"], count: 16, speed: 100, life: 0.72 },
+        collision: { colors: ["#ff633f", "#ffd08c", "#e9e4db"], count: 18, speed: 128, life: 0.58 },
+        warning: { colors: ["#ffad64", "#ffd897"], count: 5, speed: 38, life: 0.38 },
+        splash: { colors: ["#a8e7e1", "#d2f3df", "#72bdca"], count: 13, speed: 72, life: 0.62 },
+      };
+      const style = styles[kind];
+      if (!style) return;
+      const count = this.prefersReducedMotion ? Math.ceil(style.count / 2) : style.count;
+      const capacity = 88;
+      for (let index = 0; index < count && this.particles.length < capacity; index++) {
+        const angle = random(-Math.PI, 0);
+        const speed = random(style.speed * 0.35, style.speed);
+        const life = random(style.life * 0.62, style.life);
+        this.particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed + random(-18, 18),
+          vy: Math.sin(angle) * speed - (kind === "splash" ? 8 : 0),
+          life,
+          maxLife: life,
+          size: random(1.2, kind === "collision" ? 3.2 : 2.6),
+          color: style.colors[index % style.colors.length],
+          gravity: kind === "splash" ? 125 : kind === "warning" ? 10 : 75,
+          spark: kind !== "splash" && index % 3 !== 0,
+        });
+      }
+    }
+
+    updateParticles(delta) {
+      this.particles = this.particles.filter((particle) => {
+        particle.life -= delta;
+        if (particle.life <= 0) return false;
+        particle.vy += particle.gravity * delta;
+        particle.x += particle.vx * delta;
+        particle.y += particle.vy * delta;
+        particle.vx *= Math.max(0, 1 - delta * 1.25);
+        return true;
+      });
     }
 
     resetRunData(campaignMode) {
@@ -940,6 +1203,8 @@
       this.accurateMeasurements = 0;
       this.totalMeasurementError = 0;
       this.successEffects = [];
+      this.particles = [];
+      this.hudUpdateElapsed = 0;
       this.levelComplete = false;
       this.levelResults = null;
       this.roundFeedback = false;
@@ -957,6 +1222,7 @@
       this.targetWidth = 20;
       this.measuredWidth = 20;
       this.lastAnnouncedWaterStage = -1;
+      this.lastWaterSwitchWarningStage = -1;
       this.lastAnnouncedDraftPhase = "";
       this.unlockSaveWarning = false;
       waterAlert.textContent = "";
@@ -1227,6 +1493,7 @@
         effect.elapsed += delta;
         return effect.elapsed < effect.duration;
       });
+      this.updateParticles(delta);
       if (!this.isGameplayState()) return;
       if (!this.tutorialActive) this.timeRemaining = Math.max(0, this.timeRemaining - delta);
       for (const cinder of this.cinders) {
@@ -1306,7 +1573,11 @@
         this.finish(this.completedRounds >= this.level.partLimit);
         return;
       }
-      this.updateHud();
+      this.hudUpdateElapsed += delta;
+      if (this.hudUpdateElapsed >= 0.1) {
+        this.hudUpdateElapsed %= 0.1;
+        this.updateHud();
+      }
     }
 
     createPart() {
@@ -1380,6 +1651,7 @@
       if (this.tutorialActive) {
         if (this.tutorialStep !== 1) return;
         if (classification !== "correct") {
+          this.spawnEffect("error", this.part.x + this.part.width / 2, this.part.y + 18);
           this.setFeedback("error", "This sample should read 20.0 mm. Return to jaw adjustment and try again.", classification);
           return;
         }
@@ -1392,7 +1664,8 @@
         this.updateTutorialGuide();
         this.updateHud();
         canvas.focus({ preventScroll: true });
-        this.playTone("correct");
+        this.spawnEffect("measurement", this.part.x + this.part.width / 2, this.part.y + 18);
+        this.playTone("measure");
         return;
       }
       if (this.level.stationCount) {
@@ -1407,6 +1680,11 @@
       this.part.phase = "sorting";
       this.selectedSortZone = 0;
       canvas.focus({ preventScroll: true });
+      this.spawnEffect(
+        classification === "correct" ? "measurement" : "error",
+        this.part.x + this.part.width / 2,
+        this.part.y + 18,
+      );
       if (classification === "correct") {
         const points = Math.max(25, Math.round(100 - (error / tolerance) * 50));
         this.part.measurementPoints = points;
@@ -1415,7 +1693,7 @@
           `CORRECT SIZE — ${reading.value.toFixed(1)} mm matches target ${targetWidth.toFixed(1)} mm (±${tolerance.toFixed(2)} mm). Sort into the Correct Size bin.`,
           "correct",
         );
-        this.playTone("correct");
+        this.playTone("measure");
       } else {
         const status = classification === "undersized" ? "UNDERSIZED" : "OVERSIZED";
         this.setFeedback(
@@ -1440,6 +1718,11 @@
         violation: Math.max(0, error - tolerance),
         timedOut,
       };
+      this.spawnEffect(
+        classification === "correct" && !timedOut ? "measurement" : "error",
+        this.part.x + this.part.width / 2,
+        this.part.y + 18,
+      );
       this.part.stationMeasurements[stationIndex] = stationResult;
       this.measurementAttempts += 1;
       this.totalMeasurementError += error;
@@ -1465,7 +1748,7 @@
           classification,
         );
         this.updateHud();
-        this.playTone(timedOut || classification !== "correct" ? "error" : "correct");
+        this.playTone(timedOut || classification !== "correct" ? "error" : "measure");
         return;
       }
 
@@ -1506,7 +1789,7 @@
           `ALL THREE STATIONS PASS — every dimension is within ±${tolerance.toFixed(2)} mm. Sort into Correct Size.${timeoutMessage}`,
           "correct",
         );
-        this.playTone(timeoutCount ? "error" : "correct");
+        this.playTone(timeoutCount ? "error" : "measure");
       }
       this.updateHud();
     }
@@ -1550,13 +1833,18 @@
           elapsed: 0,
           duration: 1.2,
         });
+        this.spawnEffect("success", WIDTH / 2, HEIGHT / 2);
+      } else {
+        this.spawnEffect("error", WIDTH / 2, HEIGHT / 2);
       }
-      this.playTone(completed ? "correct" : "impact");
       this.best = Math.max(this.best, this.score, this.campaignScore);
       this.saveBest();
       const nextState = !completed
         ? STATES.GAME_OVER
         : this.nextLevelId() ? STATES.LEVEL_COMPLETE : STATES.VICTORY;
+      this.playTone(
+        nextState === STATES.VICTORY ? "victory" : completed ? "success" : "failure",
+      );
       this.setState(nextState);
       gameMessage.textContent = nextState === STATES.VICTORY
         ? `Campaign victory · ${this.campaignScore} total points.`
@@ -1827,8 +2115,10 @@
         const previousPhase = this.lastAnnouncedDraftPhase;
         this.lastAnnouncedDraftPhase = draft.eventKey;
         if (draft.phase === "warning") {
+          this.playTone("warning");
           draftAlert.textContent = "Charcoal draft warning. Move the part clear of the glowing lane before the gust.";
         } else if (draft.phase === "active") {
+          this.playTone("warning");
           draftAlert.textContent = "Charcoal draft active. A part in the glowing lane will be hit and must be repositioned.";
         } else if (previousPhase && previousPhase !== "calm" && previousPhase !== "inactive") {
           draftAlert.textContent = "Charcoal draft gust cleared. The workshop is calm.";
@@ -1878,6 +2168,7 @@
       const warningKey = warningZone ? `${warningZone.id}:${warningZone.cycle}` : "";
       if (warningKey && part.draftWarningKey !== warningKey && !part.needsReposition) {
         part.draftWarningKey = warningKey;
+        this.spawnEffect("warning", warningZone.x + warningZone.width / 2, warningZone.y + 32);
         this.setFeedback(
           "neutral",
           `CHARCOAL DRAFT WARNING — gust in ${warningZone.seconds}s. Move the part clear of the glowing lane.`,
@@ -1899,11 +2190,12 @@
       part.draftHitCycles.push(impactKey);
       this.score -= this.level.draftPenalty;
       this.mistakes += 1;
+      this.spawnEffect("collision", part.x + part.width / 2, part.y + 18);
       this.setFeedback(
         "error",
         `CHARCOAL DRAFT HIT — -${this.level.draftPenalty} points. ${part.phase === "ready" ? "Shift the fixed jaw" : "Drag the part"} clear of the glowing lane before continuing.`,
       );
-      this.playTone("impact");
+      this.playTone("collision");
     }
 
     updateWaterHud() {
@@ -1934,6 +2226,7 @@
       if (!active) {
         waterWarning.classList.remove("is-imminent");
         waterWarning.classList.remove("is-switch-imminent");
+        this.lastWaterSwitchWarningStage = -1;
         return;
       }
 
@@ -1950,9 +2243,17 @@
           : `Next rise in ${water.secondsUntilRise}s`;
       waterWarning.classList.toggle("is-imminent", !atMaximum && water.secondsUntilRise <= 3);
       waterWarning.classList.toggle("is-switch-imminent", switchImminent);
+      if (switchImminent && this.lastWaterSwitchWarningStage !== water.stage) {
+        this.lastWaterSwitchWarningStage = water.stage;
+        this.playTone("warning");
+      } else if (!switchImminent) {
+        this.lastWaterSwitchWarningStage = -1;
+      }
       if (water.stage !== this.lastAnnouncedWaterStage) {
         this.lastAnnouncedWaterStage = water.stage;
         if (water.stage > 0) {
+          this.spawnEffect("splash", 760, HEIGHT - Math.max(12, water.depth));
+          this.playTone("warning");
           waterAlert.textContent = lowerControlsOffline
             ? `Water rose to ${percent} percent. Lower levers are submerged; switch to upper sorting controls or use keys 1, 2, and 3.`
             : `Water rose to ${percent} percent. Measuring and sorting remain safe.`;
@@ -2000,11 +2301,14 @@
       node.setAttribute("aria-valuenow", position.toFixed(1));
       node.setAttribute("aria-label", `${label}, ${position.toFixed(1)} millimeters from scale origin. Use left and right arrow keys to adjust.`);
       node.setAttribute("aria-valuetext", `${position.toFixed(1)} mm`);
+      node.title = `${label}: drag to adjust, or focus and use the arrow keys. Current reading: ${position.toFixed(1)} mm.`;
+      node.dataset.tooltip = `${label} · ${position.toFixed(1)} mm`;
     }
 
     frame(time) {
       const delta = this.lastFrame ? Math.min((time - this.lastFrame) / 1000, 0.04) : 0;
       this.lastFrame = time;
+      this.updateAudio();
       this.update(delta);
       this.render(time / 1000);
       requestAnimationFrame((nextTime) => this.frame(nextTime));
@@ -2015,6 +2319,7 @@
       this.drawBackground(time);
       this.drawCinders(time);
       this.drawCaliper(time);
+      this.drawParticles();
       this.drawSuccessEffects();
     }
 
@@ -2082,7 +2387,7 @@
 
       context.save();
       context.translate(868, 150);
-      context.rotate(Math.sin(time * 0.25) * 0.025);
+      context.rotate(time * 0.12);
       context.fillStyle = "#46494a";
       context.strokeStyle = "rgba(220, 194, 156, 0.55)";
       context.lineWidth = 2;
@@ -2135,6 +2440,32 @@
         }
         context.restore();
       }
+    }
+
+    drawParticles() {
+      if (!this.particles.length) return;
+      context.save();
+      context.lineCap = "round";
+      for (const particle of this.particles) {
+        context.globalAlpha = clamp(particle.life / particle.maxLife, 0, 1);
+        context.strokeStyle = particle.color;
+        context.fillStyle = particle.color;
+        if (particle.spark) {
+          context.lineWidth = particle.size;
+          context.beginPath();
+          context.moveTo(particle.x, particle.y);
+          context.lineTo(
+            particle.x - particle.vx * 0.035,
+            particle.y - particle.vy * 0.035,
+          );
+          context.stroke();
+        } else {
+          context.beginPath();
+          context.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+          context.fill();
+        }
+      }
+      context.restore();
     }
 
     drawCaliper(time) {
@@ -2333,8 +2664,9 @@
       context.beginPath();
       context.moveTo(0, surface);
       for (let x = 0; x <= WIDTH; x += 24) {
-        const wave = Math.sin(time * 1.8 + x * 0.022) * 2.5
-          + Math.sin(time * 0.9 + x * 0.009) * 1.2;
+        const wave = Math.sin(time * 1.8 + x * 0.022) * 2.7
+          + Math.sin(time * 0.9 + x * 0.009) * 1.3
+          + Math.sin(time * 2.5 + x * 0.043) * 0.55;
         context.lineTo(x, surface + wave);
       }
       context.lineTo(WIDTH, HEIGHT);
@@ -2346,10 +2678,21 @@
       context.lineWidth = 1.5;
       context.beginPath();
       for (let x = 0; x <= WIDTH; x += 24) {
-        const wave = Math.sin(time * 1.8 + x * 0.022) * 2.5
-          + Math.sin(time * 0.9 + x * 0.009) * 1.2;
+        const wave = Math.sin(time * 1.8 + x * 0.022) * 2.7
+          + Math.sin(time * 0.9 + x * 0.009) * 1.3
+          + Math.sin(time * 2.5 + x * 0.043) * 0.55;
         if (x === 0) context.moveTo(x, surface + wave);
         else context.lineTo(x, surface + wave);
+      }
+      context.stroke();
+
+      context.strokeStyle = "rgba(191, 238, 226, 0.26)";
+      context.lineWidth = 0.8;
+      context.beginPath();
+      for (let x = 0; x <= WIDTH; x += 32) {
+        const ripple = Math.sin(time * 1.25 + x * 0.031) * 1.7;
+        if (x === 0) context.moveTo(x, surface + 5 + ripple);
+        else context.lineTo(x, surface + 5 + ripple);
       }
       context.stroke();
 
@@ -2455,8 +2798,14 @@
         metal.addColorStop(0.24, palette[1]);
         metal.addColorStop(1, palette[2]);
         context.save();
-        context.shadowColor = isSeated ? "rgba(255, 139, 72, 0.58)" : "rgba(255, 139, 72, 0.27)";
-        context.shadowBlur = isSeated ? 16 + Math.sin(time * 5) * 2 : 8;
+        const heatPulse = 0.5 + (Math.sin(time * 4.2 + part.x * 0.013) + 1) * 0.25;
+        const measurementGlow = part.measurementStatus === "correct"
+          ? "rgba(153, 222, 164, 0.72)"
+          : part.measurementStatus
+            ? "rgba(255, 105, 76, 0.68)"
+            : `rgba(255, 139, 72, ${0.32 + heatPulse * 0.3})`;
+        context.shadowColor = measurementGlow;
+        context.shadowBlur = isSeated ? 11 + heatPulse * 7 : 5 + heatPulse * 3;
         context.fillStyle = metal;
         context.strokeStyle = "rgba(255, 220, 173, 0.55)";
         context.lineWidth = 1;
@@ -2554,8 +2903,14 @@
         context.lineTo(x + width - 9, y + (part.shape.id === "rail" ? 3 : 5));
         context.stroke();
         if (isSeated) {
-          context.fillStyle = `rgba(255, 128, 55, ${0.13 + (Math.sin(time * 7) + 1) * 0.04})`;
+          context.fillStyle = `rgba(255, 128, 55, ${0.11 + heatPulse * 0.09})`;
           context.fillRect(x + 5, y + height - 5, Math.max(0, width - 10), 3);
+          context.strokeStyle = `rgba(255, 214, 151, ${0.24 + heatPulse * 0.25})`;
+          context.lineWidth = 1;
+          context.beginPath();
+          context.moveTo(x + 10, y + 3);
+          context.lineTo(x + width - 10, y + 3);
+          context.stroke();
         }
         context.restore();
       }
@@ -2887,6 +3242,24 @@
         context.moveTo(x - width / 2, 337);
         context.bezierCurveTo(x - width * 0.58, 317, tip - width * 0.22, 311, tip, 337 - height);
         context.bezierCurveTo(tip + width * 0.48, 309, x + width * 0.62, 319, x + width / 2, 337);
+        context.closePath();
+        context.fill();
+      }
+
+      for (let i = 0; i < 3; i++) {
+        const phase = time * (1.55 + i * 0.17) + i * 2.3;
+        const x = 117 + i * 29;
+        const height = 19 + Math.sin(phase) * 4;
+        const tip = x + Math.sin(phase * 1.2) * 4;
+        const core = context.createLinearGradient(0, 337, 0, 337 - height);
+        core.addColorStop(0, "rgba(255, 232, 151, 0.86)");
+        core.addColorStop(0.62, "rgba(255, 177, 67, 0.72)");
+        core.addColorStop(1, "rgba(255, 122, 43, 0)");
+        context.fillStyle = core;
+        context.beginPath();
+        context.moveTo(x - 8, 337);
+        context.quadraticCurveTo(x - 6, 322, tip, 337 - height);
+        context.quadraticCurveTo(x + 9, 322, x + 8, 337);
         context.closePath();
         context.fill();
       }
