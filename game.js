@@ -60,6 +60,7 @@
       fineAdjuster: true,
       complexSort: true,
       advancedRoom: true,
+      waterHazard: true,
     }),
     forge: Object.freeze({
       label: "THE OLD FORGE",
@@ -76,6 +77,7 @@
       fineAdjuster: true,
       complexSort: true,
       advancedRoom: true,
+      waterHazard: true,
     }),
     furnace: Object.freeze({
       label: "FURNACE DEPTHS",
@@ -92,6 +94,7 @@
       fineAdjuster: true,
       complexSort: true,
       advancedRoom: true,
+      waterHazard: true,
     }),
   });
   const STATES = Object.freeze({
@@ -114,6 +117,11 @@
   const resultsMenu = document.querySelector("#results-menu");
   const gameHud = document.querySelector("#game-hud");
   const workshopRoomLabel = document.querySelector("#workshop-room-label");
+  const waterWarning = document.querySelector("#water-warning");
+  const waterLevelDisplay = document.querySelector("#water-level-display");
+  const waterLevelProgress = document.querySelector("#water-level-progress");
+  const waterCountdown = document.querySelector("#water-countdown");
+  const waterAlert = document.querySelector("#water-alert");
   const hudLevel = document.querySelector("#hud-level");
   const hudScore = document.querySelector("#hud-score");
   const hudTimer = document.querySelector("#hud-timer");
@@ -219,6 +227,7 @@
       this.levelComplete = false;
       this.levelResults = null;
       this.unlockSaveWarning = false;
+      this.lastAnnouncedWaterStage = -1;
       this.soundEnabled = true;
       this.soundVolume = 0.35;
       this.audioContext = null;
@@ -836,6 +845,8 @@
       this.levelResults = null;
       this.roundFeedback = false;
       this.feedbackTimer = 0;
+      this.lastAnnouncedWaterStage = -1;
+      waterAlert.textContent = "";
       this.fixedJawPosition = 10;
       this.movableJawPosition = 26;
       this.partSequence = 1;
@@ -1277,6 +1288,7 @@
         : String(this.score).padStart(4, "0");
       const remainingSeconds = Math.ceil(this.timeRemaining);
       hudTimer.textContent = `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
+      this.updateWaterHud();
       hudTimerGroup.hidden = this.tutorialActive;
       hudTimerGroup.classList.toggle("is-urgent", this.timeRemaining <= 10);
       const progressLimit = this.tutorialActive ? 3 : this.level.partLimit;
@@ -1338,6 +1350,44 @@
           ? "TUTORIAL · ADJUST TO 20.0 mm"
           : "ADJUST ← → · RECORD ENTER";
       bestDisplay.textContent = String(this.best).padStart(2, "0");
+    }
+
+    getWaterState() {
+      const elapsed = Math.max(0, this.level.duration - this.timeRemaining);
+      const stage = Math.floor(elapsed / 10);
+      const depth = Math.min(stage * 14, 140);
+      return {
+        stage,
+        depth,
+        secondsUntilRise: Math.ceil(Math.max(0, 10 - (elapsed % 10))),
+      };
+    }
+
+    updateWaterHud() {
+      const active = this.level.waterHazard && !this.tutorialActive;
+      waterWarning.hidden = !active;
+      if (!active) {
+        waterWarning.classList.remove("is-imminent");
+        return;
+      }
+
+      const water = this.getWaterState();
+      const percent = Math.round((water.depth / 140) * 100);
+      const atMaximum = water.depth >= 140;
+      waterLevelDisplay.textContent = water.depth === 0 ? "DRY" : `${percent}%`;
+      waterLevelProgress.value = percent;
+      waterCountdown.textContent = atMaximum
+        ? "MAX LEVEL · SORTING SAFE"
+        : water.secondsUntilRise <= 3
+          ? `WARNING · RISE IN ${water.secondsUntilRise}s`
+          : `Next rise in ${water.secondsUntilRise}s`;
+      waterWarning.classList.toggle("is-imminent", !atMaximum && water.secondsUntilRise <= 3);
+      if (water.stage !== this.lastAnnouncedWaterStage) {
+        this.lastAnnouncedWaterStage = water.stage;
+        if (water.stage > 0) {
+          waterAlert.textContent = `Water rose to ${percent} percent. Measuring and sorting remain safe.`;
+        }
+      }
     }
 
     positionJawNode(node, position, label, minimum, maximum, top = 291) {
@@ -1566,6 +1616,7 @@
 
       this.drawSortingZones(time);
       this.drawParts(time);
+      this.drawRisingWater(time);
 
       const jawGradient = context.createLinearGradient(0, 292, 0, 360);
       jawGradient.addColorStop(0, "#c5c1b3");
@@ -1635,6 +1686,54 @@
       context.fillStyle = "#c2a17b";
       context.font = "8px Consolas, monospace";
       context.fillText(`MSR ${reading.mainScale} mm  +  VSR ${reading.vernierDivision} × 0.1 mm`, scaleLeft, 363);
+      context.restore();
+    }
+
+    drawRisingWater(time) {
+      if (!this.level.waterHazard || this.tutorialActive) return;
+      const depth = this.getWaterState().depth;
+      if (depth <= 0) return;
+
+      const surface = HEIGHT - depth;
+      context.save();
+      const water = context.createLinearGradient(0, surface, 0, HEIGHT);
+      water.addColorStop(0, "rgba(109, 202, 202, 0.28)");
+      water.addColorStop(0.16, "rgba(52, 135, 151, 0.32)");
+      water.addColorStop(1, "rgba(28, 83, 108, 0.43)");
+      context.fillStyle = water;
+      context.beginPath();
+      context.moveTo(0, surface);
+      for (let x = 0; x <= WIDTH; x += 24) {
+        const wave = Math.sin(time * 1.8 + x * 0.022) * 2.5
+          + Math.sin(time * 0.9 + x * 0.009) * 1.2;
+        context.lineTo(x, surface + wave);
+      }
+      context.lineTo(WIDTH, HEIGHT);
+      context.lineTo(0, HEIGHT);
+      context.closePath();
+      context.fill();
+
+      context.strokeStyle = "rgba(177, 231, 223, 0.7)";
+      context.lineWidth = 1.5;
+      context.beginPath();
+      for (let x = 0; x <= WIDTH; x += 24) {
+        const wave = Math.sin(time * 1.8 + x * 0.022) * 2.5
+          + Math.sin(time * 0.9 + x * 0.009) * 1.2;
+        if (x === 0) context.moveTo(x, surface + wave);
+        else context.lineTo(x, surface + wave);
+      }
+      context.stroke();
+
+      for (let bubble = 0; bubble < 9; bubble++) {
+        const x = (bubble * 127 + 38) % WIDTH;
+        const travel = (time * (10 + bubble % 4) + bubble * 19) % depth;
+        const y = HEIGHT - travel;
+        context.strokeStyle = "rgba(183, 228, 220, 0.42)";
+        context.lineWidth = 1;
+        context.beginPath();
+        context.arc(x, y, 1.5 + (bubble % 3), 0, Math.PI * 2);
+        context.stroke();
+      }
       context.restore();
     }
 

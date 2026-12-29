@@ -41,6 +41,13 @@
                 <progress id="round-progress" max="5" value="0">0 of 5</progress>
               </div>
             </div>
+            <div class="water-warning" id="water-warning" hidden>
+              <span class="water-warning-label">FLOOD WATCH</span>
+              <strong class="water-level-display" id="water-level-display">DRY</strong>
+              <progress id="water-level-progress" max="100" value="0" aria-label="Rising water level">0%</progress>
+              <span class="water-countdown" id="water-countdown">Next rise in 10s</span>
+              <span class="sr-only" id="water-alert" aria-live="polite" aria-atomic="true"></span>
+            </div>
             <div class="measurement-readings">
               <div class="reading-card reading-target"><span class="hud-label">TARGET · <span id="part-name">—</span></span><strong id="target-width">—</strong><small id="target-range">—</small></div>
               <div class="reading-card reading-measured"><span class="hud-label">MEASURED WIDTH</span><strong id="measured-width">—</strong></div>
