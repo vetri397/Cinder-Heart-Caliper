@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#11131d">
+    <title>Emberfall — A little light in the dark</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <a class="wordmark" href="#" aria-label="Emberfall home">
+          <span class="wordmark-mark" aria-hidden="true">✳</span>
+          <span>EMBERFALL</span>
+        </a>
+        <p class="edition">A LITTLE LIGHT IN THE DARK</p>
+      </header>
+
+      <section class="game-shell" aria-label="Emberfall game">
+        <div class="game-topbar">
+          <div class="game-name">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span>THE NIGHT GARDEN</span>
+          </div>
+          <div class="topbar-hint">MOVE <kbd>WASD</kbd> <span class="hint-divider">/</span> <kbd>← ↑ ↓ →</kbd></div>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="game-canvas" aria-label="Move the little ember to collect golden sparks and avoid the cinders." role="img">
+            Your browser does not support the HTML canvas element.
+          </canvas>
+          <section class="game-overlay" id="game-overlay" aria-live="polite">
+            <div class="overlay-card">
+              <p class="eyebrow" id="overlay-eyebrow">A QUIET LITTLE ADVENTURE</p>
+              <h1 id="overlay-title">Keep the light alive.</h1>
+              <p class="overlay-copy" id="overlay-copy">Gather the golden sparks. Give the drifting cinders some room.</p>
+              <button class="play-button" id="play-button" type="button">
+                <span id="button-label">Begin your journey</span>
+                <span aria-hidden="true">↗</span>
+              </button>
+              <p class="overlay-footnote" id="overlay-footnote">WASD or arrow keys to move <span>·</span> P to pause</p>
+            </div>
+          </section>
+          <div class="canvas-vignette" aria-hidden="true"></div>
+        </div>
+
+        <footer class="game-footer">
+          <div class="score-display"><span class="footer-label">SPARKS</span><span id="score">00</span></div>
+          <p class="game-message" id="game-message">A small flame can go a long way.</p>
+          <div class="footer-right"><span class="footer-label">BEST</span><span id="best-score">00</span><span class="footer-divider"></span><button class="sound-button" id="pause-button" type="button" aria-label="Pause game" title="Pause game">Ⅱ</button></div>
+        </footer>
+      </section>
+
+      <p class="page-note">A tiny game about staying warm. <span>Made for curious hearts.</span></p>
+    </main>
+  </body>
+</html>
