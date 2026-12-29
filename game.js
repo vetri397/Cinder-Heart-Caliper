@@ -122,6 +122,8 @@
   const waterLevelProgress = document.querySelector("#water-level-progress");
   const waterCountdown = document.querySelector("#water-countdown");
   const waterAlert = document.querySelector("#water-alert");
+  const upperSortingControls = document.querySelector("#upper-sorting-controls");
+  const upperSortButtons = Array.from(document.querySelectorAll("[data-upper-sort]"));
   const hudLevel = document.querySelector("#hud-level");
   const hudScore = document.querySelector("#hud-score");
   const hudTimer = document.querySelector("#hud-timer");
@@ -294,6 +296,12 @@
       restartButton.addEventListener("click", () => this.start());
       mainMenuButton.addEventListener("click", () => this.showTitleMenu());
       recordButton.addEventListener("click", () => this.submitMeasurement());
+      upperSortingControls.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-upper-sort]");
+        if (!button || button.disabled) return;
+        this.selectedSortZone = SORT_ZONES.findIndex((zone) => zone.id === button.dataset.upperSort);
+        this.sortPart(button.dataset.upperSort);
+      });
       measurementInput.addEventListener("input", () => {
         if (this.state !== STATES.PLAYING || !this.part || this.part.phase !== "ready") return;
         const width = Number(measurementInput.value);
@@ -416,6 +424,7 @@
               this.selectedSortZone = (this.selectedSortZone + direction + SORT_ZONES.length) % SORT_ZONES.length;
               const selectedZone = SORT_ZONES[this.selectedSortZone];
               this.setFeedback("neutral", `${selectedZone.label} selected. Press Enter to sort, or use 1, 2, or 3.`);
+              this.updateHud();
               return;
             }
             if (["1", "2", "3"].includes(key)) {
@@ -581,6 +590,14 @@
     }
 
     sortAtPoint(x, y) {
+      if (this.lowerControlsSubmerged()) {
+        if (this.part && this.part.phase === "sorting") {
+          this.part.x = this.part.targetX;
+          this.part.y = 328;
+        }
+        this.setFeedback("neutral", "The lower bins are submerged and offline. Sort with the upper controls or use keys 1–3.");
+        return;
+      }
       const zone = this.getSortingZones().find((candidate) =>
         x >= candidate.x && x <= candidate.x + candidate.width
         && y >= candidate.y && y <= candidate.y + candidate.height,
@@ -1341,11 +1358,13 @@
       canvas.setAttribute(
         "aria-label",
         this.part && this.part.phase === "sorting"
-          ? "Drag the measured metal part into its matching sorting zone, or use the arrow keys and Enter, or keys 1, 2, and 3."
+          ? this.lowerControlsSubmerged()
+            ? "Lower sorting bins are submerged. Use the upper sorting buttons or keys 1, 2, and 3."
+            : "Drag the measured metal part into its matching sorting zone, or use the arrow keys and Enter, or keys 1, 2, and 3."
           : "A glowing blacksmith workshop. Adjust the caliper opening to match the target width, then record your measurement.",
       );
       controlHint.textContent = this.part && this.part.phase === "sorting"
-        ? "SORT · 1–3"
+        ? this.lowerControlsSubmerged() ? "WATER · USE UPPER SORT BUTTONS" : "SORT · 1–3"
         : this.tutorialActive && this.tutorialStep === 0
           ? "TUTORIAL · ADJUST TO 20.0 mm"
           : "ADJUST ← → · RECORD ENTER";
@@ -1363,9 +1382,25 @@
       };
     }
 
+    lowerControlsSubmerged() {
+      return Boolean(this.level.waterHazard && !this.tutorialActive && this.getWaterState().depth >= 28);
+    }
+
     updateWaterHud() {
       const active = this.level.waterHazard && !this.tutorialActive;
       waterWarning.hidden = !active;
+      const lowerControlsOffline = this.lowerControlsSubmerged();
+      upperSortingControls.hidden = !lowerControlsOffline;
+      const canSortWithUpperControls = lowerControlsOffline
+        && this.state === STATES.PLAYING
+        && !this.roundFeedback
+        && this.part
+        && this.part.phase === "sorting";
+      for (let index = 0; index < upperSortButtons.length; index++) {
+        const button = upperSortButtons[index];
+        button.disabled = !canSortWithUpperControls;
+        button.setAttribute("aria-pressed", String(index === this.selectedSortZone));
+      }
       if (!active) {
         waterWarning.classList.remove("is-imminent");
         return;
@@ -1385,7 +1420,9 @@
       if (water.stage !== this.lastAnnouncedWaterStage) {
         this.lastAnnouncedWaterStage = water.stage;
         if (water.stage > 0) {
-          waterAlert.textContent = `Water rose to ${percent} percent. Measuring and sorting remain safe.`;
+          waterAlert.textContent = lowerControlsOffline
+            ? `Water rose to ${percent} percent. Lower bins are offline; upper sorting controls are active.`
+            : `Water rose to ${percent} percent. Measuring and sorting remain safe.`;
         }
       }
     }
@@ -1875,8 +1912,11 @@
       context.textAlign = "center";
       context.fillStyle = "#f0c995";
       context.font = "bold 10px Consolas, monospace";
+      const lowerControlsOffline = this.lowerControlsSubmerged();
       context.fillText(
-        this.level.complexSort
+        lowerControlsOffline
+          ? "LOWER BINS SUBMERGED · USE UPPER CONTROLS OR KEYS 1–3"
+          : this.level.complexSort
           ? "PRECISION BINS  ·  DROP THE PART INSIDE THE RAISED RIM"
           : "DRAG TO BIN  ·  1–3 SORT  ·  ← → SELECT + ENTER",
         WIDTH / 2,
@@ -1885,12 +1925,14 @@
       const zones = this.getSortingZones();
       for (let index = 0; index < zones.length; index++) {
         const zone = zones[index];
-        const selected = index === this.selectedSortZone;
+        const selected = index === this.selectedSortZone && !lowerControlsOffline;
         const gradient = context.createLinearGradient(0, zone.y, 0, zone.y + zone.height);
-        gradient.addColorStop(0, selected ? "#65513d" : "#3c3b3d");
-        gradient.addColorStop(1, "#202328");
+        gradient.addColorStop(0, lowerControlsOffline ? "#34474b" : selected ? "#65513d" : "#3c3b3d");
+        gradient.addColorStop(1, lowerControlsOffline ? "#25353b" : "#202328");
         context.fillStyle = gradient;
-        context.strokeStyle = selected ? "#ffc982" : "rgba(218, 190, 157, 0.55)";
+        context.strokeStyle = lowerControlsOffline
+          ? "rgba(134, 196, 197, 0.48)"
+          : selected ? "#ffc982" : "rgba(218, 190, 157, 0.55)";
         context.lineWidth = selected ? 2 : 1;
         context.beginPath();
         context.moveTo(zone.x + 8, zone.y);
@@ -1918,7 +1960,11 @@
         context.fillText(zone.label, zone.x + zone.width / 2, zone.y + 53);
         context.fillStyle = "#ba9c79";
         context.font = "10px Consolas, monospace";
-        context.fillText(`${index + 1}  ·  ${selected ? "SELECTED" : "DROP ZONE"}`, zone.x + zone.width / 2, zone.y + 77);
+        context.fillText(
+          lowerControlsOffline ? "SUBMERGED · OFFLINE" : `${index + 1}  ·  ${selected ? "SELECTED" : "DROP ZONE"}`,
+          zone.x + zone.width / 2,
+          zone.y + 77,
+        );
         if (selected) {
           context.fillStyle = `rgba(255, 201, 130, ${0.12 + (Math.sin(time * 5) + 1) * 0.04})`;
           context.fillRect(zone.x + 24, zone.y + zone.height - 9, zone.width - 48, 2);

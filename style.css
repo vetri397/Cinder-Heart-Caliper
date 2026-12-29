@@ -113,6 +113,37 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
 .water-warning.is-imminent { border-color: rgba(255, 190, 119, 0.65); animation: water-warning-pulse 900ms ease-in-out infinite alternate; }
 .water-warning.is-imminent .water-countdown { color: #ffd09a; }
 @keyframes water-warning-pulse { to { background-color: rgba(114, 68, 48, 0.5); } }
+.upper-sorting-controls {
+  display: grid;
+  gap: 5px;
+  padding: 6px 8px;
+  border: 1px solid rgba(129, 210, 205, 0.45);
+  border-radius: 4px;
+  background: linear-gradient(100deg, rgba(31, 77, 84, 0.62), rgba(27, 41, 51, 0.7));
+  box-shadow: inset 0 0 14px rgba(95, 189, 183, 0.08);
+}
+.upper-sorting-controls[hidden] { display: none; }
+.upper-sort-status { margin: 0; color: #a6d7cf; font: 7px Consolas, "Courier New", monospace; letter-spacing: 0.1em; }
+.upper-sort-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.upper-sort-buttons button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid rgba(149, 204, 193, 0.34);
+  border-radius: 3px;
+  background: rgba(24, 53, 60, 0.82);
+  color: #dcf1e6;
+  cursor: pointer;
+  font-size: 9px;
+}
+.upper-sort-buttons button:hover:not(:disabled),
+.upper-sort-buttons button:focus-visible { border-color: #b8efdc; background: rgba(49, 107, 104, 0.9); }
+.upper-sort-buttons button[aria-pressed="true"] { border-color: #f0c58f; box-shadow: inset 0 0 0 1px rgba(240, 197, 143, 0.35); }
+.upper-sort-buttons button:disabled { color: #879c9c; cursor: not-allowed; opacity: 0.55; }
+.upper-sort-buttons kbd { color: #b4cec2; font: 7px Consolas, "Courier New", monospace; }
 .jaw-control-nodes {
   position: absolute;
   z-index: 3;
@@ -380,6 +411,10 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
   .water-warning-label { font-size: 6px; }
   .water-level-display { font-size: 7px; }
   .water-countdown { font-size: 7px; }
+  .upper-sorting-controls { gap: 4px; padding: 5px; }
+  .upper-sort-buttons { gap: 3px; }
+  .upper-sort-buttons button { min-height: 25px; padding: 3px 5px; font-size: 7px; }
+  .upper-sort-buttons kbd { display: none; }
   .hud-overview { grid-template-columns: 1fr 0.55fr 0.55fr; gap: 7px; }
   .hud-progress { grid-column: 1 / -1; }
   .hud-label { font-size: 7px; }
