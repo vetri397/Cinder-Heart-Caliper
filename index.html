@@ -48,6 +48,12 @@
               <span class="water-countdown" id="water-countdown">Next rise in 10s</span>
               <span class="sr-only" id="water-alert" aria-live="polite" aria-atomic="true"></span>
             </div>
+            <div class="draft-warning" id="draft-warning" hidden>
+              <span class="draft-warning-label">CHARCOAL DRAFT</span>
+              <strong class="draft-status" id="draft-status">CALM</strong>
+              <span class="draft-countdown" id="draft-countdown">First gust in 8s</span>
+              <span class="sr-only" id="draft-alert" aria-live="polite" aria-atomic="true"></span>
+            </div>
             <div class="upper-sorting-controls" id="upper-sorting-controls" hidden>
               <p class="upper-sort-status">LOWER BINS SUBMERGED · USE UPPER CONTROLS</p>
               <div class="upper-sort-buttons" role="group" aria-label="Upper sorting controls">
@@ -161,7 +167,7 @@
                 <div class="instruction-list">
                   <div><span class="instruction-number">01</span><p><strong>Measure with the caliper nodes</strong><small>Set each part to its target with the two jaw nodes. The advanced blacksmith room adds a third fine-adjuster node for precise settings.</small></p></div>
                   <div><span class="instruction-number">02</span><p><strong>Record your reading</strong><small>Press Enter or select Record Measurement. Correct fits earn points.</small></p></div>
-                  <div><span class="instruction-number">03</span><p><strong>Sort every workpiece</strong><small>After measuring, drag the piece into the matching Correct Size, Undersized, or Oversized bin. Use ← / → then Enter, or press 1, 2, or 3. In advanced rooms, the water disables lower bins after they are reached; use the upper sorting controls instead. Complete each workshop to unlock the next.</small></p></div>
+                  <div><span class="instruction-number">03</span><p><strong>Sort every workpiece</strong><small>After measuring, drag the piece into the matching Correct Size, Undersized, or Oversized bin. Use ← / → then Enter, or press 1, 2, or 3. Advanced rooms warn five seconds before each four-second charcoal gust: move the part clear of its glowing lane or take a score penalty and reposition before continuing. Rising water also disables lower bins; use the upper sorting controls instead. Complete each workshop to unlock the next.</small></p></div>
                 </div>
                 <button class="menu-button menu-button-primary tutorial-launch" type="button" data-menu-action="start-tutorial">
                   <span class="menu-button-icon" aria-hidden="true">▶</span>

@@ -113,6 +113,28 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
 .water-warning.is-imminent { border-color: rgba(255, 190, 119, 0.65); animation: water-warning-pulse 900ms ease-in-out infinite alternate; }
 .water-warning.is-imminent .water-countdown { color: #ffd09a; }
 @keyframes water-warning-pulse { to { background-color: rgba(114, 68, 48, 0.5); } }
+.draft-warning {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 8px;
+  min-height: 21px;
+  padding: 3px 8px;
+  border: 1px solid rgba(207, 139, 83, 0.3);
+  border-radius: 3px;
+  background: linear-gradient(90deg, rgba(93, 58, 38, 0.26), rgba(35, 30, 31, 0.45));
+}
+.draft-warning[hidden] { display: none; }
+.draft-warning-label { color: #c99566; font: 7px Consolas, "Courier New", monospace; letter-spacing: 0.1em; }
+.draft-status { color: #d4d0c1; font: 600 8px Consolas, "Courier New", monospace; }
+.draft-countdown { color: #aaa096; font: 8px Consolas, "Courier New", monospace; text-align: right; }
+.draft-warning[data-phase="warning"] { border-color: rgba(255, 192, 105, 0.7); animation: draft-warning-pulse 600ms ease-in-out infinite alternate; }
+.draft-warning[data-phase="warning"] .draft-status,
+.draft-warning[data-phase="warning"] .draft-countdown { color: #ffd69b; }
+.draft-warning[data-phase="active"] { border-color: rgba(255, 112, 80, 0.78); background: rgba(109, 44, 38, 0.48); }
+.draft-warning[data-phase="active"] .draft-status,
+.draft-warning[data-phase="active"] .draft-countdown { color: #ffab8c; }
+@keyframes draft-warning-pulse { to { box-shadow: 0 0 12px rgba(255, 175, 84, 0.3); } }
 .upper-sorting-controls {
   display: grid;
   gap: 5px;
@@ -411,6 +433,8 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
   .water-warning-label { font-size: 6px; }
   .water-level-display { font-size: 7px; }
   .water-countdown { font-size: 7px; }
+  .draft-warning { grid-template-columns: auto auto 1fr; gap: 5px; padding: 3px 5px; }
+  .draft-warning-label, .draft-status, .draft-countdown { font-size: 6px; }
   .upper-sorting-controls { gap: 4px; padding: 5px; }
   .upper-sort-buttons { gap: 3px; }
   .upper-sort-buttons button { min-height: 25px; padding: 3px 5px; font-size: 7px; }

@@ -9,6 +9,11 @@
   const FIXED_JAW_LIMIT = 10;
   const CALIPER_ORIGIN_X = 180;
   const PIXELS_PER_MM = 10.5;
+  const DRAFT_INITIAL_DELAY = 8;
+  const DRAFT_CYCLE_SECONDS = 30;
+  const DRAFT_WARNING_SECONDS = 5;
+  const DRAFT_ACTIVE_SECONDS = 4;
+  const DRAFT_ZONE_LANES = Object.freeze([240, 480, 720]);
   const PART_SPEED = 450;
   const SORT_POINTS = 40;
   const SORT_MISTAKE_PENALTY = 25;
@@ -61,6 +66,8 @@
       complexSort: true,
       advancedRoom: true,
       waterHazard: true,
+      draftHazards: 1,
+      draftPenalty: 20,
     }),
     forge: Object.freeze({
       label: "THE OLD FORGE",
@@ -78,6 +85,8 @@
       complexSort: true,
       advancedRoom: true,
       waterHazard: true,
+      draftHazards: 2,
+      draftPenalty: 25,
     }),
     furnace: Object.freeze({
       label: "FURNACE DEPTHS",
@@ -95,6 +104,8 @@
       complexSort: true,
       advancedRoom: true,
       waterHazard: true,
+      draftHazards: 3,
+      draftPenalty: 30,
     }),
   });
   const STATES = Object.freeze({
@@ -122,6 +133,10 @@
   const waterLevelProgress = document.querySelector("#water-level-progress");
   const waterCountdown = document.querySelector("#water-countdown");
   const waterAlert = document.querySelector("#water-alert");
+  const draftWarning = document.querySelector("#draft-warning");
+  const draftStatus = document.querySelector("#draft-status");
+  const draftCountdown = document.querySelector("#draft-countdown");
+  const draftAlert = document.querySelector("#draft-alert");
   const upperSortingControls = document.querySelector("#upper-sorting-controls");
   const upperSortButtons = Array.from(document.querySelectorAll("[data-upper-sort]"));
   const hudLevel = document.querySelector("#hud-level");
@@ -230,6 +245,7 @@
       this.levelResults = null;
       this.unlockSaveWarning = false;
       this.lastAnnouncedWaterStage = -1;
+      this.lastAnnouncedDraftPhase = "";
       this.soundEnabled = true;
       this.soundVolume = 0.35;
       this.audioContext = null;
@@ -572,6 +588,7 @@
       if (event.pointerId !== this.draggingPointerId || !this.part) return;
       this.part.x = clamp(point.x - this.partDragOffsetX, 0, WIDTH - this.part.width);
       this.part.y = clamp(point.y - this.partDragOffsetY, 270, HEIGHT - 39);
+      this.tryClearDraftReposition();
     }
 
     endPartDrag(event) {
@@ -590,6 +607,7 @@
     }
 
     sortAtPoint(x, y) {
+      this.updateDraftHazards();
       if (this.lowerControlsSubmerged()) {
         if (this.part && this.part.phase === "sorting") {
           this.part.x = this.part.targetX;
@@ -624,7 +642,12 @@
 
     sortPart(category) {
       if (this.state !== STATES.PLAYING || !this.part || this.part.phase !== "sorting") return;
+      this.updateDraftHazards();
       const part = this.part;
+      if (part.needsReposition) {
+        this.setFeedback("error", "Move the workpiece clear of the glowing charcoal draft before sorting.");
+        return;
+      }
       const classification = part.measurementStatus;
       const zone = this.getSortingZones().find((candidate) => candidate.id === category);
       if (!zone) return;
@@ -725,6 +748,7 @@
         this.part.x = this.part.targetX;
       }
       this.updateMeasurement();
+      if (jaw === "fixed") this.tryClearDraftReposition();
       this.updateHud();
     }
 
@@ -786,9 +810,12 @@
         button.classList.toggle("is-locked", locked);
         button.setAttribute("aria-pressed", String(selected));
         if (details && LEVELS[id]) {
+          const draftDetail = LEVELS[id].draftHazards
+            ? ` · ${LEVELS[id].draftHazards} charcoal ${LEVELS[id].draftHazards === 1 ? "draft lane" : "draft lanes"}`
+            : "";
           details.textContent = locked
             ? `LOCKED · Complete Level ${index} to unlock`
-            : `${LEVELS[id].duration} seconds · ±${LEVELS[id].tolerance.toFixed(2)} mm · ${LEVELS[id].partLimit} ${id === "beginner" ? "simple" : "complex"} parts`;
+            : `${LEVELS[id].duration} seconds · ±${LEVELS[id].tolerance.toFixed(2)} mm · ${LEVELS[id].partLimit} ${id === "beginner" ? "simple" : "complex"} parts${draftDetail}`;
         }
       }
     }
@@ -864,6 +891,8 @@
       this.feedbackTimer = 0;
       this.lastAnnouncedWaterStage = -1;
       waterAlert.textContent = "";
+      this.lastAnnouncedDraftPhase = "";
+      draftAlert.textContent = "";
       this.fixedJawPosition = 10;
       this.movableJawPosition = 26;
       this.partSequence = 1;
@@ -1148,6 +1177,7 @@
         }
       }
 
+      this.updateDraftHazards();
       if (this.roundFeedback) {
         this.feedbackTimer -= delta;
         if (this.feedbackTimer <= 0) {
@@ -1196,6 +1226,11 @@
 
     submitMeasurement() {
       if (this.state !== STATES.PLAYING || this.roundFeedback || !this.part || this.part.phase !== "ready") return;
+      this.updateDraftHazards();
+      if (this.part.needsReposition) {
+        this.setFeedback("error", "A charcoal draft struck the part. Shift the fixed jaw clear of the glowing lane before measuring.");
+        return;
+      }
       const reading = this.readMeasurement();
       this.measuredWidth = reading.value;
       const targetWidth = this.targetWidth;
@@ -1306,6 +1341,7 @@
       const remainingSeconds = Math.ceil(this.timeRemaining);
       hudTimer.textContent = `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
       this.updateWaterHud();
+      this.updateDraftHud();
       hudTimerGroup.hidden = this.tutorialActive;
       hudTimerGroup.classList.toggle("is-urgent", this.timeRemaining <= 10);
       const progressLimit = this.tutorialActive ? 3 : this.level.partLimit;
@@ -1347,7 +1383,7 @@
       );
       const hasReadyPart = this.state === STATES.PLAYING && !this.roundFeedback && this.part && this.part.phase === "ready";
       const canAdjustJaw = hasReadyPart && (!this.tutorialActive || this.tutorialStep === 0);
-      const canRecord = hasReadyPart && (!this.tutorialActive || this.tutorialStep === 1);
+      const canRecord = hasReadyPart && !this.part.needsReposition && (!this.tutorialActive || this.tutorialStep === 1);
       recordButton.disabled = !canRecord;
       measurementInput.disabled = !canAdjustJaw;
       fixedJawNode.disabled = !canAdjustJaw;
@@ -1355,16 +1391,25 @@
       fineAdjustNode.hidden = !this.level.fineAdjuster;
       fineAdjustNode.disabled = !canAdjustJaw || !this.level.fineAdjuster;
       jawControlNodes.hidden = !canAdjustJaw;
+      const partNeedsReposition = Boolean(this.part && this.part.needsReposition);
       canvas.setAttribute(
         "aria-label",
-        this.part && this.part.phase === "sorting"
-          ? this.lowerControlsSubmerged()
-            ? "Lower sorting bins are submerged. Use the upper sorting buttons or keys 1, 2, and 3."
-            : "Drag the measured metal part into its matching sorting zone, or use the arrow keys and Enter, or keys 1, 2, and 3."
-          : "A glowing blacksmith workshop. Adjust the caliper opening to match the target width, then record your measurement.",
+        partNeedsReposition
+          ? this.part.phase === "sorting"
+            ? "A charcoal draft struck the part. Drag it clear of the glowing danger zone before sorting."
+            : "A charcoal draft struck the part. Move the fixed jaw clear of the glowing danger zone before recording."
+          : this.part && this.part.phase === "sorting"
+            ? this.lowerControlsSubmerged()
+              ? "Lower sorting bins are submerged. Use the upper sorting buttons or keys 1, 2, and 3."
+              : "Drag the measured metal part into its matching sorting zone, or use the arrow keys and Enter, or keys 1, 2, and 3."
+            : "A glowing blacksmith workshop. Adjust the caliper opening to match the target width, then record your measurement.",
       );
       controlHint.textContent = this.part && this.part.phase === "sorting"
-        ? this.lowerControlsSubmerged() ? "WATER · USE UPPER SORT BUTTONS" : "SORT · 1–3"
+        ? partNeedsReposition
+          ? "DRAFT HIT · DRAG PART CLEAR"
+          : this.lowerControlsSubmerged() ? "WATER · USE UPPER SORT BUTTONS" : "SORT · 1–3"
+        : partNeedsReposition
+          ? "DRAFT HIT · MOVE FIXED JAW CLEAR"
         : this.tutorialActive && this.tutorialStep === 0
           ? "TUTORIAL · ADJUST TO 20.0 mm"
           : "ADJUST ← → · RECORD ENTER";
@@ -1386,6 +1431,178 @@
       return Boolean(this.level.waterHazard && !this.tutorialActive && this.getWaterState().depth >= 28);
     }
 
+    getDraftState() {
+      if (!this.level.draftHazards || this.tutorialActive) {
+        return { zones: [], phase: "calm", seconds: 0, eventKey: "inactive", nextWarning: 0 };
+      }
+
+      const elapsed = Math.max(0, this.level.duration - this.timeRemaining);
+      const zones = [];
+      let nextWarning = { seconds: Infinity, index: -1 };
+      let warningSeconds = Infinity;
+      let activeSeconds = Infinity;
+
+      for (let index = 0; index < this.level.draftHazards; index++) {
+        const localElapsed = elapsed - DRAFT_INITIAL_DELAY - index * 6;
+        if (localElapsed < 0) {
+          const seconds = -localElapsed;
+          if (seconds < nextWarning.seconds) nextWarning = { seconds, index };
+          continue;
+        }
+
+        const cycle = Math.floor(localElapsed / DRAFT_CYCLE_SECONDS);
+        const cycleTime = localElapsed % DRAFT_CYCLE_SECONDS;
+        const laneIndex = (cycle + index) % DRAFT_ZONE_LANES.length;
+        const destination = DRAFT_ZONE_LANES[laneIndex];
+        const origin = DRAFT_ZONE_LANES[(laneIndex + DRAFT_ZONE_LANES.length - 1) % DRAFT_ZONE_LANES.length];
+        const zoneWidth = 100;
+        const zone = {
+          id: index,
+          cycle,
+          x: destination - zoneWidth / 2,
+          y: 306,
+          width: zoneWidth,
+          height: 218,
+          phase: "inactive",
+          seconds: 0,
+          destinationX: destination - zoneWidth / 2,
+        };
+
+        if (cycleTime < DRAFT_WARNING_SECONDS) {
+          const progress = cycleTime / DRAFT_WARNING_SECONDS;
+          const movingCenter = origin + (destination - origin) * progress;
+          zone.x = movingCenter - zoneWidth / 2;
+          zone.phase = "warning";
+          zone.seconds = Math.ceil(DRAFT_WARNING_SECONDS - cycleTime);
+          zones.push(zone);
+          warningSeconds = Math.min(warningSeconds, zone.seconds);
+        } else if (cycleTime < DRAFT_WARNING_SECONDS + DRAFT_ACTIVE_SECONDS) {
+          zone.phase = "active";
+          zone.seconds = Math.ceil(DRAFT_WARNING_SECONDS + DRAFT_ACTIVE_SECONDS - cycleTime);
+          zones.push(zone);
+          activeSeconds = Math.min(activeSeconds, zone.seconds);
+        } else {
+          const seconds = DRAFT_CYCLE_SECONDS - cycleTime;
+          if (seconds < nextWarning.seconds) nextWarning = { seconds, index };
+        }
+      }
+
+      const active = zones.some((zone) => zone.phase === "active");
+      const warning = zones.some((zone) => zone.phase === "warning");
+      const phase = active ? "active" : warning ? "warning" : "calm";
+      const seconds = active ? activeSeconds : warning ? warningSeconds : nextWarning.seconds;
+      const eventKey = zones.length
+        ? `${phase}:${zones.map((zone) => `${zone.id}-${zone.cycle}-${zone.phase}`).join(",")}`
+        : "calm";
+      return {
+        zones,
+        phase,
+        seconds: Number.isFinite(seconds) ? Math.max(0, seconds) : 0,
+        eventKey,
+        nextWarning: Number.isFinite(nextWarning.seconds) ? Math.ceil(Math.max(0, nextWarning.seconds)) : 0,
+      };
+    }
+
+    updateDraftHud() {
+      const enabled = Boolean(this.level.draftHazards && !this.tutorialActive);
+      draftWarning.hidden = !enabled;
+      if (!enabled) {
+        draftWarning.setAttribute("data-phase", "calm");
+        return;
+      }
+
+      const draft = this.getDraftState();
+      draftWarning.setAttribute("data-phase", draft.phase);
+      draftStatus.textContent = draft.phase === "active"
+        ? "DANGER"
+        : draft.phase === "warning" ? "WARNING" : "CALM";
+      const partInWarningLane = this.part
+        && (this.part.phase === "ready" || this.part.phase === "sorting")
+        && draft.zones.some((zone) => zone.phase === "warning" && this.partOverlapsDraft(this.part, zone));
+      draftCountdown.textContent = draft.phase === "active"
+        ? `GUST ENDS IN ${draft.seconds}s · MOVE CLEAR`
+        : draft.phase === "warning"
+          ? `${partInWarningLane ? "MOVE PART NOW · " : ""}GUST IN ${draft.seconds}s`
+          : `NEXT GUST IN ${draft.nextWarning}s`;
+      if (draft.eventKey !== this.lastAnnouncedDraftPhase) {
+        const previousPhase = this.lastAnnouncedDraftPhase;
+        this.lastAnnouncedDraftPhase = draft.eventKey;
+        if (draft.phase === "warning") {
+          draftAlert.textContent = "Charcoal draft warning. Move the part clear of the glowing lane before the gust.";
+        } else if (draft.phase === "active") {
+          draftAlert.textContent = "Charcoal draft active. A part in the glowing lane will be hit and must be repositioned.";
+        } else if (previousPhase && previousPhase !== "calm" && previousPhase !== "inactive") {
+          draftAlert.textContent = "Charcoal draft gust cleared. The workshop is calm.";
+        }
+      }
+    }
+
+    partOverlapsDraft(part, zone) {
+      const partHeight = 39;
+      return part.x < zone.x + zone.width
+        && part.x + part.width > zone.x
+        && part.y < zone.y + zone.height
+        && part.y + partHeight > zone.y;
+    }
+
+    partInDraftPath(part, draft = this.getDraftState()) {
+      return draft.zones.some((zone) =>
+        (zone.phase === "warning" || zone.phase === "active")
+        && this.partOverlapsDraft(part, zone),
+      );
+    }
+
+    tryClearDraftReposition() {
+      if (!this.part || !this.part.needsReposition || this.partInDraftPath(this.part)) return false;
+      this.part.needsReposition = false;
+      this.part.draftWarningKey = "";
+      this.setFeedback(
+        "success",
+        this.part.phase === "ready"
+          ? "Part moved clear of the draft. Recheck the caliper reading before recording."
+          : "Part moved clear of the draft. You can sort it now.",
+      );
+      return true;
+    }
+
+    updateDraftHazards() {
+      if (!this.level.draftHazards || this.tutorialActive || !this.part
+        || !["ready", "sorting"].includes(this.part.phase)) return;
+
+      const draft = this.getDraftState();
+      const part = this.part;
+      const warningZone = draft.zones.find((zone) =>
+        zone.phase === "warning" && this.partOverlapsDraft(part, zone),
+      );
+      const warningKey = warningZone ? `${warningZone.id}:${warningZone.cycle}` : "";
+      if (warningKey && part.draftWarningKey !== warningKey && !part.needsReposition) {
+        part.draftWarningKey = warningKey;
+        this.setFeedback(
+          "neutral",
+          `CHARCOAL DRAFT WARNING — gust in ${warningZone.seconds}s. Move the part clear of the glowing lane.`,
+        );
+      }
+
+      if (part.needsReposition) return;
+      const impactZone = draft.zones.find((zone) =>
+        zone.phase === "active" && this.partOverlapsDraft(part, zone),
+      );
+      if (!impactZone) return;
+
+      const impactKey = `${impactZone.id}:${impactZone.cycle}`;
+      part.draftHitCycles = part.draftHitCycles || [];
+      part.needsReposition = true;
+      if (part.draftHitCycles.includes(impactKey)) return;
+      part.draftHitCycles.push(impactKey);
+      this.score -= this.level.draftPenalty;
+      this.mistakes += 1;
+      this.setFeedback(
+        "error",
+        `CHARCOAL DRAFT HIT — -${this.level.draftPenalty} points. ${part.phase === "ready" ? "Shift the fixed jaw" : "Drag the part"} clear of the glowing lane before continuing.`,
+      );
+      this.playTone("impact");
+    }
+
     updateWaterHud() {
       const active = this.level.waterHazard && !this.tutorialActive;
       waterWarning.hidden = !active;
@@ -1395,6 +1612,7 @@
         && this.state === STATES.PLAYING
         && !this.roundFeedback
         && this.part
+        && !this.part.needsReposition
         && this.part.phase === "sorting";
       for (let index = 0; index < upperSortButtons.length; index++) {
         const button = upperSortButtons[index];
@@ -1652,6 +1870,7 @@
       }
 
       this.drawSortingZones(time);
+      this.drawDraftHazards(time);
       this.drawParts(time);
       this.drawRisingWater(time);
 
@@ -1770,6 +1989,70 @@
         context.beginPath();
         context.arc(x, y, 1.5 + (bubble % 3), 0, Math.PI * 2);
         context.stroke();
+      }
+      context.restore();
+    }
+
+    drawDraftHazards(time) {
+      const draft = this.getDraftState();
+      if (!draft.zones.length) return;
+
+      context.save();
+      for (const zone of draft.zones) {
+        const warning = zone.phase === "warning";
+        const centerX = zone.x + zone.width / 2;
+        const glow = context.createRadialGradient(centerX, 408, 12, centerX, 408, 150);
+        glow.addColorStop(0, warning ? "rgba(255, 180, 88, 0.24)" : "rgba(255, 72, 43, 0.34)");
+        glow.addColorStop(1, "rgba(255, 91, 43, 0)");
+        context.fillStyle = glow;
+        context.fillRect(zone.x - 55, zone.y, zone.width + 110, zone.height);
+
+        context.fillStyle = warning ? "rgba(233, 151, 69, 0.1)" : "rgba(245, 67, 38, 0.17)";
+        context.fillRect(zone.x, zone.y, zone.width, zone.height);
+        context.strokeStyle = warning ? "rgba(255, 203, 123, 0.9)" : "rgba(255, 102, 68, 0.95)";
+        context.lineWidth = warning ? 1.5 : 2;
+        context.setLineDash(warning ? [7, 5] : []);
+        context.strokeRect(zone.x, zone.y, zone.width, zone.height);
+        context.setLineDash([]);
+
+        if (warning && zone.destinationX !== zone.x) {
+          context.strokeStyle = "rgba(255, 204, 126, 0.58)";
+          context.lineWidth = 1;
+          context.setLineDash([3, 5]);
+          context.beginPath();
+          context.moveTo(centerX, zone.y + 105);
+          context.lineTo(zone.destinationX + zone.width / 2, zone.y + 105);
+          context.stroke();
+          context.setLineDash([]);
+        }
+
+        context.textAlign = "center";
+        context.fillStyle = warning ? "#ffe0ad" : "#ffd0b1";
+        context.font = "bold 8px Consolas, monospace";
+        context.fillText(warning ? `DRAFT PATH · ${zone.seconds}s` : "DANGER · MOVE CLEAR", centerX, zone.y + 13);
+
+        for (let puff = 0; puff < 5; puff++) {
+          const rise = (time * (15 + puff * 2) + puff * 43 + zone.id * 17) % zone.height;
+          const smokeX = centerX + Math.sin(time * 1.2 + puff * 2.4) * (14 + puff * 3);
+          const smokeY = zone.y + zone.height - rise;
+          context.fillStyle = `rgba(117, 112, 105, ${0.12 + (1 - rise / zone.height) * 0.14})`;
+          context.beginPath();
+          context.arc(smokeX, smokeY, 6 + (puff % 3) * 3, 0, Math.PI * 2);
+          context.fill();
+        }
+
+        for (let spark = 0; spark < 6; spark++) {
+          const phase = (time * (warning ? 0.8 : 1.5) + spark * 0.19 + zone.id * 0.31) % 1;
+          const sparkX = zone.x + 10 + ((spark * 23 + time * 9) % (zone.width - 20));
+          const sparkY = zone.y + zone.height - 18 - phase * 82;
+          context.globalAlpha = (1 - phase) * (warning ? 0.55 : 0.9);
+          context.fillStyle = spark % 2 ? "#ffc46f" : "#ff7146";
+          context.shadowColor = warning ? "#ffb75a" : "#ff533d";
+          context.shadowBlur = warning ? 7 : 12;
+          context.fillRect(sparkX, sparkY, 2, 4);
+        }
+        context.globalAlpha = 1;
+        context.shadowBlur = 0;
       }
       context.restore();
     }
