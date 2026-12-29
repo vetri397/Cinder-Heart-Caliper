@@ -5,7 +5,11 @@
   const HEIGHT = 540;
   const PLAYER_SPEED = 260;
   const TARGET_COUNT = 7;
-  const CINDER_LIMIT = 8;
+  const LEVELS = Object.freeze({
+    cellar: Object.freeze({ label: "COAL CELLAR", cinders: 2, maxCinders: 5, speed: 0.72, spawnInterval: 10 }),
+    forge: Object.freeze({ label: "THE OLD FORGE", cinders: 4, maxCinders: 8, speed: 1, spawnInterval: 8 }),
+    furnace: Object.freeze({ label: "FURNACE DEPTHS", cinders: 6, maxCinders: 10, speed: 1.28, spawnInterval: 6 }),
+  });
   const STATES = Object.freeze({
     TITLE: "title",
     PLAYING: "playing",
@@ -16,11 +20,23 @@
   const canvas = document.querySelector("#game-canvas");
   const context = canvas.getContext("2d");
   const overlay = document.querySelector("#game-overlay");
-  const playButton = document.querySelector("#play-button");
-  const buttonLabel = document.querySelector("#button-label");
-  const overlayEyebrow = document.querySelector("#overlay-eyebrow");
-  const overlayTitle = document.querySelector("#overlay-title");
-  const overlayCopy = document.querySelector("#overlay-copy");
+  const menuPanel = document.querySelector("#menu-panel");
+  const mainMenu = document.querySelector("#main-menu");
+  const levelsMenu = document.querySelector("#levels-menu");
+  const instructionsMenu = document.querySelector("#instructions-menu");
+  const settingsMenu = document.querySelector("#settings-menu");
+  const pauseMenu = document.querySelector("#pause-menu");
+  const menuEyebrow = mainMenu.querySelector(".eyebrow");
+  const menuTitle = document.querySelector("#menu-title");
+  const menuCopy = document.querySelector("#menu-copy");
+  const pauseCopy = document.querySelector("#pause-copy");
+  const currentLevelLabel = document.querySelector("#current-level-label");
+  const selectionStatus = document.querySelector("#selection-status");
+  const levelButtons = Array.from(document.querySelectorAll("[data-level]"));
+  const soundToggle = document.querySelector("#sound-toggle");
+  const soundToggleLabel = document.querySelector("#sound-toggle-label");
+  const soundVolume = document.querySelector("#sound-volume");
+  const volumeValue = document.querySelector("#volume-value");
   const scoreDisplay = document.querySelector("#score");
   const bestDisplay = document.querySelector("#best-score");
   const gameMessage = document.querySelector("#game-message");
@@ -41,6 +57,10 @@
       this.keys = new Set();
       this.score = 0;
       this.best = this.readBest();
+      this.level = LEVELS.forge;
+      this.soundEnabled = true;
+      this.soundVolume = 0.35;
+      this.audioContext = null;
       this.elapsed = 0;
       this.lastFrame = 0;
       this.spawnTimer = 0;
@@ -51,6 +71,8 @@
       this.updateHud();
       this.bindEvents();
       this.seedScene();
+      this.setState(STATES.TITLE);
+      this.updateSoundControls();
       requestAnimationFrame((time) => this.frame(time));
     }
 
@@ -82,19 +104,75 @@
     }
 
     bindEvents() {
-      playButton.addEventListener("click", () => this.start());
       pauseButton.addEventListener("click", () => this.togglePause());
+      menuPanel.addEventListener("click", (event) => {
+        const button = event.target.closest("button");
+        if (!button) return;
+        if (button.dataset.level) {
+          this.selectLevel(button.dataset.level);
+          return;
+        }
+        switch (button.dataset.menuAction) {
+          case "play":
+            this.start();
+            break;
+          case "levels":
+            this.openMenu("levels", button);
+            break;
+          case "instructions":
+            this.openMenu("instructions", button);
+            break;
+          case "settings":
+            this.openMenu("settings", button);
+            break;
+          case "back":
+            this.showMainMenu(true);
+            break;
+          case "resume":
+            this.resume();
+            break;
+          case "main-menu":
+            this.setState(STATES.TITLE);
+            document.querySelector("#menu-play").focus({ preventScroll: true });
+            break;
+        }
+      });
+      soundToggle.addEventListener("click", () => this.toggleSound());
+      soundVolume.addEventListener("input", () => {
+        this.soundVolume = Number(soundVolume.value) / 100;
+        volumeValue.value = `${soundVolume.value}%`;
+        volumeValue.textContent = `${soundVolume.value}%`;
+      });
       window.addEventListener("keydown", (event) => {
         const key = event.key.toLowerCase();
-        if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
-          event.preventDefault();
+
+        if (this.state !== STATES.PLAYING && ["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
+          if (document.activeElement !== soundVolume) {
+            event.preventDefault();
+            this.moveMenuFocus(key);
+            return;
+          }
         }
-        this.keys.add(key);
-        if (key === " " || key === "enter") {
+
+        if (key === "escape") {
+          if (this.state === STATES.PLAYING) this.pause();
+          else if (this.state === STATES.PAUSED) this.resume();
+          else if (this.state === STATES.TITLE || this.state === STATES.GAME_OVER) this.showMainMenu(true);
+          return;
+        }
+        if (key === "p") {
+          this.togglePause();
+          return;
+        }
+        if (this.state === STATES.PLAYING) {
+          if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
+          this.keys.add(key);
+          return;
+        }
+        if ((key === "enter" || key === " ") && !menuPanel.contains(document.activeElement)) {
           if (this.state === STATES.TITLE || this.state === STATES.GAME_OVER) this.start();
           else if (this.state === STATES.PAUSED) this.resume();
         }
-        if (key === "p" || key === "escape") this.togglePause();
         if (key === "r" && this.state === STATES.GAME_OVER) this.start();
       });
       window.addEventListener("keyup", (event) => this.keys.delete(event.key.toLowerCase()));
@@ -116,6 +194,103 @@
       canvas.addEventListener("pointercancel", () => { this.pointerTarget = null; });
     }
 
+    openMenu(view, trigger) {
+      this.menuReturnFocus = trigger;
+      this.setMenuView(view);
+      menuPanel.scrollTop = 0;
+      const heading = menuPanel.querySelector(`#${view}-title`);
+      if (heading) heading.setAttribute("tabindex", "-1");
+      if (heading) heading.focus({ preventScroll: true });
+    }
+
+    setMenuView(view) {
+      menuPanel.scrollTop = 0;
+      for (const [name, section] of Object.entries({
+        main: mainMenu,
+        levels: levelsMenu,
+        instructions: instructionsMenu,
+        settings: settingsMenu,
+        pause: pauseMenu,
+      })) {
+        section.hidden = name !== view;
+      }
+    }
+
+    showMainMenu(restoreFocus) {
+      this.setMenuView("main");
+      if (restoreFocus && this.menuReturnFocus) {
+        this.menuReturnFocus.focus({ preventScroll: true });
+        this.menuReturnFocus = null;
+      } else {
+        document.querySelector("#menu-play").focus({ preventScroll: true });
+      }
+    }
+
+    moveMenuFocus(key) {
+      const activeScreen = menuPanel.querySelector(".menu-screen:not([hidden])");
+      if (!activeScreen) return;
+      const controls = Array.from(activeScreen.querySelectorAll("button:not([disabled]), input:not([disabled])"));
+      if (!controls.length) return;
+      const current = controls.indexOf(document.activeElement);
+      const forward = key === "arrowdown" || key === "arrowright";
+      const next = current < 0 ? (forward ? 0 : controls.length - 1) : (current + (forward ? 1 : -1) + controls.length) % controls.length;
+      controls[next].focus();
+    }
+
+    selectLevel(id) {
+      if (!LEVELS[id]) return;
+      this.level = LEVELS[id];
+      currentLevelLabel.textContent = this.level.label;
+      const title = this.level.label.toLowerCase().replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+      selectionStatus.textContent = `${title} selected.`;
+      for (const button of levelButtons) {
+        const selected = button.dataset.level === id;
+        button.classList.toggle("is-selected", selected);
+        button.setAttribute("aria-pressed", String(selected));
+      }
+      this.playTone("menu");
+    }
+
+    updateSoundControls() {
+      soundToggle.setAttribute("aria-pressed", String(this.soundEnabled));
+      soundToggleLabel.textContent = this.soundEnabled ? "On" : "Off";
+      soundVolume.value = String(Math.round(this.soundVolume * 100));
+      volumeValue.value = `${soundVolume.value}%`;
+      volumeValue.textContent = `${soundVolume.value}%`;
+    }
+
+    toggleSound() {
+      this.soundEnabled = !this.soundEnabled;
+      this.updateSoundControls();
+      this.playTone("menu");
+    }
+
+    playTone(kind) {
+      if (!this.soundEnabled || this.soundVolume <= 0) return;
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      if (!this.audioContext) this.audioContext = new AudioContextClass();
+      if (this.audioContext.state === "suspended") {
+        this.audioContext.resume().catch((error) => {
+          console.warn("Could not resume forge audio.", error);
+        });
+      }
+
+      const tones = { menu: 390, start: 520, spark: 760, impact: 145 };
+      const duration = kind === "spark" ? 0.16 : 0.11;
+      const oscillator = this.audioContext.createOscillator();
+      const gain = this.audioContext.createGain();
+      const now = this.audioContext.currentTime;
+      oscillator.type = kind === "impact" ? "triangle" : "sine";
+      oscillator.frequency.setValueAtTime(tones[kind] || tones.menu, now);
+      gain.gain.setValueAtTime(Math.max(0.0001, this.soundVolume * 0.12), now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      oscillator.connect(gain);
+      gain.connect(this.audioContext.destination);
+      oscillator.start(now);
+      oscillator.stop(now + duration);
+    }
+
     pointerPosition(event) {
       const rect = canvas.getBoundingClientRect();
       return {
@@ -128,7 +303,7 @@
       this.sparks = [];
       this.cinders = [];
       for (let i = 0; i < TARGET_COUNT; i++) this.spawnSpark();
-      for (let i = 0; i < 4; i++) this.spawnCinder();
+      for (let i = 0; i < this.level.cinders; i++) this.spawnCinder();
     }
 
     start() {
@@ -143,18 +318,23 @@
       this.pointerTarget = null;
       this.seedScene();
       this.setState(STATES.PLAYING);
+      this.playTone("start");
+      canvas.focus({ preventScroll: true });
       gameMessage.textContent = "Follow the little lights.";
     }
 
     pause() {
       if (this.state !== STATES.PLAYING) return;
       this.setState(STATES.PAUSED);
+      this.playTone("menu");
     }
 
     resume() {
       if (this.state !== STATES.PAUSED) return;
       this.lastFrame = performance.now();
       this.setState(STATES.PLAYING);
+      this.playTone("menu");
+      canvas.focus({ preventScroll: true });
     }
 
     togglePause() {
@@ -166,25 +346,28 @@
       this.state = state;
       const isActive = state === STATES.PLAYING;
       overlay.classList.toggle("is-hidden", isActive);
+      pauseButton.hidden = state !== STATES.PLAYING && state !== STATES.PAUSED;
       pauseButton.textContent = state === STATES.PAUSED ? "▶" : "Ⅱ";
       pauseButton.setAttribute("aria-label", state === STATES.PAUSED ? "Resume game" : "Pause game");
       pauseButton.title = state === STATES.PAUSED ? "Resume game" : "Pause game";
 
       if (state === STATES.TITLE) {
-        overlayEyebrow.textContent = "A QUIET LITTLE ADVENTURE";
-        overlayTitle.textContent = "Keep the light alive.";
-        overlayCopy.textContent = "Gather the golden sparks. Give the drifting cinders some room.";
-        buttonLabel.textContent = "Begin your journey";
+        menuEyebrow.textContent = "A QUIET LITTLE ADVENTURE";
+        menuTitle.textContent = "Keep the light alive.";
+        menuCopy.textContent = "Gather golden sparks. Mind the hot cinders in the old forge.";
+        this.setMenuView("main");
       } else if (state === STATES.PAUSED) {
-        overlayEyebrow.textContent = "TAKE YOUR TIME";
-        overlayTitle.textContent = "The night can wait.";
-        overlayCopy.textContent = `You gathered ${this.score} ${this.score === 1 ? "spark" : "sparks"}. Your little light is right where you left it.`;
-        buttonLabel.textContent = "Back to the forge";
+        pauseCopy.textContent = `You gathered ${this.score} ${this.score === 1 ? "spark" : "sparks"}. Your little light is right where you left it.`;
+        this.setMenuView("pause");
+        pauseMenu.querySelector('[data-menu-action="resume"]').focus({ preventScroll: true });
       } else if (state === STATES.GAME_OVER) {
-        overlayEyebrow.textContent = "EVERY LIGHT LEAVES A TRACE";
-        overlayTitle.textContent = this.score ? "What a lovely glow." : "The night got you.";
-        overlayCopy.textContent = `You gathered ${this.score} ${this.score === 1 ? "spark" : "sparks"}. The forge will be here when you're ready.`;
-        buttonLabel.textContent = "Try again";
+        menuEyebrow.textContent = "EVERY LIGHT LEAVES A TRACE";
+        menuTitle.textContent = this.score ? "What a lovely glow." : "The night got you.";
+        menuCopy.textContent = `You gathered ${this.score} ${this.score === 1 ? "spark" : "sparks"}. The forge will be here when you're ready.`;
+        this.setMenuView("main");
+        document.querySelector("#menu-play").focus({ preventScroll: true });
+      } else {
+        this.setMenuView("main");
       }
     }
 
@@ -199,7 +382,7 @@
 
     spawnCinder() {
       const angle = random(0, Math.PI * 2);
-      const speed = random(46, 82) + Math.min(this.score, 20) * 2;
+      const speed = (random(46, 82) + Math.min(this.score, 20) * 2) * this.level.speed;
       this.cinders.push({
         x: random(40, WIDTH - 40),
         y: random(40, HEIGHT - 40),
@@ -265,7 +448,7 @@
         return true;
       });
       while (this.sparks.length < TARGET_COUNT) this.spawnSpark();
-      if (this.score >= 5 && this.cinders.length < CINDER_LIMIT && this.spawnTimer > 8) {
+      if (this.score >= 5 && this.cinders.length < this.level.maxCinders && this.spawnTimer > this.level.spawnInterval) {
         this.spawnTimer = 0;
         this.spawnCinder();
       }
@@ -280,6 +463,7 @@
 
     collect(spark) {
       this.score += 1;
+      this.playTone("spark");
       for (let i = 0; i < 9; i++) {
         const angle = (i / 9) * Math.PI * 2;
         this.particles.push({
@@ -294,6 +478,7 @@
     }
 
     finish() {
+      this.playTone("impact");
       this.best = Math.max(this.best, this.score);
       this.saveBest();
       this.updateHud();

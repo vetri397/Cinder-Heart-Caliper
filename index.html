@@ -28,19 +28,119 @@
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game-canvas" aria-label="A glowing blacksmith workshop. Move the ember to collect golden sparks and avoid the cinders." role="img">
+          <canvas id="game-canvas" tabindex="0" aria-label="A glowing blacksmith workshop. Move the ember to collect golden sparks and avoid the cinders." role="img">
             Your browser does not support the HTML canvas element.
           </canvas>
-          <section class="game-overlay" id="game-overlay" aria-live="polite">
-            <div class="overlay-card">
-              <p class="eyebrow" id="overlay-eyebrow">A QUIET LITTLE ADVENTURE</p>
-              <h1 id="overlay-title">Keep the light alive.</h1>
-              <p class="overlay-copy" id="overlay-copy">Gather the golden sparks. Mind the hot cinders in the old forge.</p>
-              <button class="play-button" id="play-button" type="button">
-                <span id="button-label">Begin your journey</span>
-                <span aria-hidden="true">↗</span>
-              </button>
-              <p class="overlay-footnote" id="overlay-footnote">WASD or arrow keys to move <span>·</span> P to pause</p>
+          <section class="game-overlay" id="game-overlay" aria-label="Game menu">
+            <div class="menu-panel" id="menu-panel">
+              <div class="menu-brandline">
+                <span class="menu-brand-icon" aria-hidden="true">✳</span>
+                <span>EMBERFALL</span>
+                <span class="menu-brand-rule"></span>
+                <span class="menu-workshop">WORKSHOP NO. 01</span>
+              </div>
+
+              <section class="menu-screen" id="main-menu" aria-labelledby="menu-title">
+                <p class="eyebrow">A QUIET LITTLE ADVENTURE</p>
+                <h1 id="menu-title" aria-live="polite">Keep the light alive.</h1>
+                <p class="menu-copy" id="menu-copy">Gather golden sparks. Mind the hot cinders in the old forge.</p>
+                <div class="current-level">SELECTED HEAT <span id="current-level-label">THE OLD FORGE</span></div>
+                <nav class="menu-actions" aria-label="Main menu">
+                  <button class="menu-button menu-button-primary" id="menu-play" type="button" data-menu-action="play">
+                    <span class="menu-button-icon" aria-hidden="true">▶</span>
+                    <span class="menu-button-label"><strong>Play</strong><small>Step into the forge</small></span>
+                    <span class="menu-button-arrow" aria-hidden="true">↗</span>
+                  </button>
+                  <button class="menu-button" type="button" data-menu-action="levels">
+                    <span class="menu-button-icon" aria-hidden="true">⌁</span>
+                    <span class="menu-button-label"><strong>Level Selection</strong><small>Choose your challenge</small></span>
+                    <span class="menu-button-arrow" aria-hidden="true">›</span>
+                  </button>
+                  <button class="menu-button" type="button" data-menu-action="instructions">
+                    <span class="menu-button-icon" aria-hidden="true">✳</span>
+                    <span class="menu-button-label"><strong>Instructions</strong><small>Learn the ways of the forge</small></span>
+                    <span class="menu-button-arrow" aria-hidden="true">›</span>
+                  </button>
+                  <button class="menu-button" type="button" data-menu-action="settings">
+                    <span class="menu-button-icon" aria-hidden="true">⚙</span>
+                    <span class="menu-button-label"><strong>Sound Settings</strong><small>Ambient tones &amp; effects</small></span>
+                    <span class="menu-button-arrow" aria-hidden="true">›</span>
+                  </button>
+                </nav>
+                <p class="menu-footnote"><span><kbd>↑</kbd> <kbd>↓</kbd> SELECT <span>·</span> <kbd>ENTER</kbd> OPEN</span><span><kbd>ESC</kbd> BACK</span></p>
+              </section>
+
+              <section class="menu-screen" id="levels-menu" aria-labelledby="levels-title" hidden>
+                <p class="eyebrow">CHOOSE YOUR CHALLENGE</p>
+                <h2 id="levels-title">Pick a heat.</h2>
+                <p class="menu-copy">The deeper the fire, the more cinders roam.</p>
+                <div class="level-options" role="group" aria-label="Forge difficulty">
+                  <button class="level-option" type="button" data-level="cellar" aria-pressed="false">
+                    <span class="level-symbol" aria-hidden="true">Ⅰ</span>
+                    <span class="level-details"><strong>Coal Cellar</strong><small>Gentle heat · 2 cinders</small></span>
+                    <span class="level-check" aria-hidden="true">✓</span>
+                  </button>
+                  <button class="level-option is-selected" type="button" data-level="forge" aria-pressed="true">
+                    <span class="level-symbol" aria-hidden="true">Ⅱ</span>
+                    <span class="level-details"><strong>The Old Forge</strong><small>Steady flame · 4 cinders</small></span>
+                    <span class="level-check" aria-hidden="true">✓</span>
+                  </button>
+                  <button class="level-option" type="button" data-level="furnace" aria-pressed="false">
+                    <span class="level-symbol" aria-hidden="true">Ⅲ</span>
+                    <span class="level-details"><strong>Furnace Depths</strong><small>White hot · 6 cinders</small></span>
+                    <span class="level-check" aria-hidden="true">✓</span>
+                  </button>
+                </div>
+                <p class="selection-status" id="selection-status" aria-live="polite">The Old Forge selected.</p>
+                <button class="back-button" type="button" data-menu-action="back"><span aria-hidden="true">←</span> Back to menu</button>
+              </section>
+
+              <section class="menu-screen" id="instructions-menu" aria-labelledby="instructions-title" hidden>
+                <p class="eyebrow">A BLACKSMITH'S FIELD NOTES</p>
+                <h2 id="instructions-title">A few things to know.</h2>
+                <div class="instruction-list">
+                  <div><span class="instruction-number">01</span><p><strong>Gather the sparks</strong><small>Guide your ember through the golden lights to grow your score.</small></p></div>
+                  <div><span class="instruction-number">02</span><p><strong>Give cinders room</strong><small>Touch a drifting cinder and your run will come to an end.</small></p></div>
+                  <div><span class="instruction-number">03</span><p><strong>Move your way</strong><small>Use WASD, arrow keys, or click and drag inside the forge.</small></p></div>
+                </div>
+                <button class="back-button" type="button" data-menu-action="back"><span aria-hidden="true">←</span> Back to menu</button>
+              </section>
+
+              <section class="menu-screen" id="settings-menu" aria-labelledby="settings-title" hidden>
+                <p class="eyebrow">MAKE YOURSELF AT HOME</p>
+                <h2 id="settings-title">Sound settings.</h2>
+                <div class="setting-row">
+                  <div><strong>Forge sounds</strong><small>Soft tones for sparks and menus</small></div>
+                  <button class="sound-toggle" id="sound-toggle" type="button" aria-pressed="true">
+                    <span class="toggle-indicator" aria-hidden="true"></span>
+                    <span id="sound-toggle-label">On</span>
+                  </button>
+                </div>
+                <label class="volume-setting" for="sound-volume">
+                  <span><strong>Volume</strong><output id="volume-value" for="sound-volume">35%</output></span>
+                  <input id="sound-volume" type="range" min="0" max="100" value="35">
+                </label>
+                <button class="back-button" type="button" data-menu-action="back"><span aria-hidden="true">←</span> Back to menu</button>
+              </section>
+
+              <section class="menu-screen pause-screen" id="pause-menu" aria-labelledby="pause-title" hidden>
+                <p class="eyebrow">TAKE YOUR TIME</p>
+                <h2 id="pause-title" tabindex="-1">The fire can wait.</h2>
+                <p class="menu-copy" id="pause-copy">Your little light is right where you left it.</p>
+                <div class="menu-actions">
+                  <button class="menu-button menu-button-primary" type="button" data-menu-action="resume">
+                    <span class="menu-button-icon" aria-hidden="true">▶</span>
+                    <span class="menu-button-label"><strong>Resume</strong><small>Back to the forge</small></span>
+                    <span class="menu-button-arrow" aria-hidden="true">↗</span>
+                  </button>
+                  <button class="menu-button" type="button" data-menu-action="main-menu">
+                    <span class="menu-button-icon" aria-hidden="true">⌂</span>
+                    <span class="menu-button-label"><strong>Main Menu</strong><small>Leave this run behind</small></span>
+                    <span class="menu-button-arrow" aria-hidden="true">›</span>
+                  </button>
+                </div>
+                <button class="back-button" type="button" data-menu-action="resume"><span aria-hidden="true">←</span> Back to game</button>
+              </section>
             </div>
           </section>
           <div class="canvas-vignette" aria-hidden="true"></div>

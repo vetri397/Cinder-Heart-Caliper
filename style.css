@@ -31,7 +31,7 @@ button { font: inherit; }
 }
 
 .page-header, .game-topbar, .game-footer, .footer-right, .score-display,
-.game-name, .wordmark, .play-button {
+.game-name, .wordmark {
   display: flex;
   align-items: center;
 }
@@ -39,7 +39,7 @@ button { font: inherit; }
 .page-header { justify-content: space-between; margin-bottom: 23px; }
 .wordmark { gap: 9px; color: #f6eee4; text-decoration: none; font-size: 12px; font-weight: 700; letter-spacing: 0.16em; }
 .wordmark-mark { color: var(--gold); font-size: 20px; line-height: 1; }
-.edition, .topbar-hint, .game-name, .footer-label, .eyebrow, .overlay-footnote {
+.edition, .topbar-hint, .game-name, .footer-label, .eyebrow {
   font-family: Consolas, "Courier New", monospace;
   font-size: 9px;
   letter-spacing: 0.13em;
@@ -63,6 +63,7 @@ kbd { color: #b1adb3; font: inherit; }
 
 .canvas-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #111522; }
 canvas { display: block; width: 100%; height: 100%; }
+canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
 .canvas-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 44%, rgba(9, 11, 19, 0.36) 100%); }
 
 .game-overlay {
@@ -71,22 +72,83 @@ canvas { display: block; width: 100%; height: 100%; }
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 20px;
-  background: rgba(11, 13, 22, 0.31);
-  text-align: center;
+  padding: 14px;
+  background: linear-gradient(90deg, rgba(11, 12, 17, 0.22), rgba(11, 12, 17, 0.5));
   transition: opacity 180ms ease, visibility 180ms ease;
 }
 .game-overlay.is-hidden { visibility: hidden; opacity: 0; pointer-events: none; }
-.overlay-card { width: min(100%, 380px); }
-.eyebrow { margin: 0 0 13px; color: var(--gold); font-size: 9px; letter-spacing: 0.17em; }
-.overlay-card h1 { margin: 0; font-family: "Playfair Display", Georgia, serif; font-weight: 500; font-size: clamp(30px, 5vw, 44px); letter-spacing: -0.035em; line-height: 1.12; }
-.overlay-copy { max-width: 330px; margin: 12px auto 20px; color: #b2afbb; font-size: 13px; line-height: 1.65; }
-.play-button { min-width: 205px; justify-content: space-between; gap: 23px; margin: 0 auto; padding: 12px 15px; border: 1px solid rgba(255, 220, 177, 0.25); border-radius: 5px; background: #f1bc7f; color: #271d1c; cursor: pointer; font-size: 12px; font-weight: 700; transition: transform 150ms ease, background 150ms ease; }
-.play-button:hover { transform: translateY(-2px); background: #ffce91; }
-.play-button:focus-visible, .sound-button:focus-visible { outline: 2px solid #ffcf96; outline-offset: 3px; }
-.play-button span:last-child { font-size: 16px; }
-.overlay-footnote { margin: 17px 0 0; color: #888795; font-size: 8px; letter-spacing: 0.05em; }
-.overlay-footnote span { padding: 0 5px; color: #555562; }
+.menu-panel {
+  width: min(100%, 420px);
+  max-height: 100%;
+  overflow: auto;
+  padding: 17px 24px 18px;
+  border: 1px solid rgba(225, 176, 113, 0.3);
+  border-radius: 7px;
+  background:
+    linear-gradient(145deg, rgba(34, 30, 30, 0.96), rgba(17, 19, 25, 0.96)),
+    #191a20;
+  box-shadow: 0 18px 55px rgba(0, 0, 0, 0.45), inset 0 1px rgba(255, 234, 204, 0.07);
+  backdrop-filter: blur(8px);
+  scrollbar-color: #75604c transparent;
+  scrollbar-width: thin;
+}
+.menu-panel:focus { outline: none; }
+.menu-brandline { display: flex; align-items: center; gap: 8px; margin-bottom: 13px; color: #d4b48b; font: 9px Consolas, "Courier New", monospace; letter-spacing: 0.13em; }
+.menu-brand-icon { color: var(--gold); font-size: 14px; }
+.menu-brand-rule { height: 1px; flex: 1; margin: 0 3px; background: linear-gradient(90deg, rgba(221, 173, 115, 0.45), transparent); }
+.menu-workshop { color: #77747a; font-size: 8px; letter-spacing: 0.09em; }
+.menu-screen[hidden] { display: none; }
+.menu-screen { animation: menu-appear 180ms ease both; }
+@keyframes menu-appear { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+.eyebrow { margin: 0 0 7px; color: var(--gold); font: 9px Consolas, "Courier New", monospace; letter-spacing: 0.17em; }
+.menu-screen h1, .menu-screen h2 { margin: 0; color: #f5eee4; font-family: Georgia, serif; font-weight: 500; letter-spacing: -0.035em; line-height: 1.1; }
+.menu-screen h1 { font-size: 34px; }
+.menu-screen h2 { font-size: 29px; }
+.menu-copy { margin: 7px 0 12px; color: #b2afbb; font-size: 11px; line-height: 1.55; }
+.current-level { display: flex; justify-content: space-between; align-items: center; margin: 0 0 9px; padding: 7px 9px; border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 3px; color: #85818a; font: 8px Consolas, "Courier New", monospace; letter-spacing: 0.1em; }
+.current-level span { color: #e5b982; }
+.menu-actions { display: grid; gap: 5px; }
+.menu-button { display: flex; align-items: center; width: 100%; min-height: 43px; padding: 6px 10px; border: 1px solid rgba(255, 255, 255, 0.085); border-radius: 4px; background: rgba(255, 255, 255, 0.035); color: #e9e3dc; text-align: left; cursor: pointer; transition: background 130ms ease, border-color 130ms ease, transform 130ms ease; }
+.menu-button:hover { transform: translateX(2px); border-color: rgba(255, 210, 158, 0.42); background: rgba(255, 196, 130, 0.09); }
+.menu-button-primary { border-color: rgba(255, 199, 130, 0.48); background: linear-gradient(100deg, rgba(187, 112, 57, 0.24), rgba(255, 199, 130, 0.07)); }
+.menu-button-primary:hover { background: linear-gradient(100deg, rgba(187, 112, 57, 0.4), rgba(255, 199, 130, 0.13)); }
+.menu-button-icon { width: 26px; color: #e9b979; font-size: 14px; text-align: center; }
+.menu-button-label { display: grid; gap: 2px; flex: 1; padding-left: 7px; }
+.menu-button-label strong { font-size: 11px; font-weight: 600; }
+.menu-button-label small { color: #8f8a8b; font-size: 9px; }
+.menu-button-arrow { padding: 0 4px; color: #c99561; font-size: 15px; }
+.menu-footnote { display: flex; justify-content: space-between; margin: 12px 0 0; color: #77747e; font: 8px Consolas, "Courier New", monospace; letter-spacing: 0.055em; }
+.menu-footnote kbd { color: #b7a184; font: inherit; }
+.level-options { display: grid; gap: 6px; margin-top: 13px; }
+.level-option { display: flex; align-items: center; min-height: 48px; gap: 10px; padding: 7px 10px; border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 4px; background: rgba(255, 255, 255, 0.03); color: #eee7df; text-align: left; cursor: pointer; }
+.level-option:hover, .level-option.is-selected { border-color: rgba(255, 197, 126, 0.48); background: rgba(201, 129, 68, 0.13); }
+.level-symbol { display: grid; width: 28px; height: 28px; place-items: center; border: 1px solid rgba(226, 184, 132, 0.2); border-radius: 50%; color: #d7a46a; font: 12px Georgia, serif; }
+.level-details { display: grid; flex: 1; gap: 3px; }
+.level-details strong { font-size: 11px; font-weight: 600; }
+.level-details small { color: #99939a; font-size: 9px; }
+.level-check { color: var(--gold); font-size: 13px; opacity: 0; }
+.level-option.is-selected .level-check { opacity: 1; }
+.selection-status { min-height: 14px; margin: 9px 0 7px; color: #c7a67f; font-size: 9px; }
+.back-button { display: inline-flex; align-items: center; gap: 8px; min-height: 29px; padding: 4px 9px; border: 0; border-radius: 3px; background: transparent; color: #aaa4a4; cursor: pointer; font-size: 10px; }
+.back-button:hover { background: rgba(255, 255, 255, 0.06); color: #f4dfc3; }
+.instruction-list { display: grid; gap: 11px; margin: 17px 0 14px; }
+.instruction-list > div { display: flex; gap: 11px; align-items: flex-start; }
+.instruction-number { color: #d9a770; font: 9px Consolas, "Courier New", monospace; }
+.instruction-list p { display: grid; gap: 4px; margin: 0; }
+.instruction-list strong, .setting-row strong, .volume-setting strong { color: #eee6dc; font-size: 10px; font-weight: 600; }
+.instruction-list small, .setting-row small { color: #99949b; font-size: 9px; line-height: 1.45; }
+.setting-row { display: flex; justify-content: space-between; align-items: center; margin: 18px 0; padding: 11px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.setting-row > div { display: grid; gap: 4px; }
+.sound-toggle { display: inline-flex; align-items: center; gap: 7px; padding: 6px 9px; border: 1px solid rgba(255, 197, 126, 0.3); border-radius: 20px; background: rgba(255, 197, 126, 0.08); color: #e7c396; cursor: pointer; font-size: 9px; }
+.toggle-indicator { width: 7px; height: 7px; border-radius: 50%; background: #f2b86e; box-shadow: 0 0 7px rgba(255, 185, 106, 0.65); }
+.sound-toggle[aria-pressed="false"] { border-color: rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.04); color: #99949b; }
+.sound-toggle[aria-pressed="false"] .toggle-indicator { background: #6f6d73; box-shadow: none; }
+.volume-setting { display: grid; gap: 9px; margin-bottom: 16px; }
+.volume-setting > span { display: flex; justify-content: space-between; }
+.volume-setting output { color: #caa579; font: 9px Consolas, "Courier New", monospace; }
+.volume-setting input { width: 100%; height: 4px; accent-color: #e2a666; cursor: pointer; }
+.menu-button:focus-visible, .level-option:focus-visible, .back-button:focus-visible, .sound-toggle:focus-visible,
+.volume-setting input:focus-visible, .sound-button:focus-visible { outline: 2px solid #ffcf96; outline-offset: 3px; }
 
 .game-footer { height: 53px; justify-content: space-between; padding: 0 20px; border-top: 1px solid var(--line); }
 .score-display { gap: 10px; color: #f3d5ae; font-family: Consolas, "Courier New", monospace; font-size: 12px; }
@@ -107,10 +169,25 @@ canvas { display: block; width: 100%; height: 100%; }
   .topbar-hint { font-size: 8px; }
   .game-footer { height: 45px; padding: 0 12px; }
   .game-message { display: none; }
-  .overlay-copy { margin-top: 8px; margin-bottom: 12px; font-size: 11px; }
-  .eyebrow { margin-bottom: 9px; }
-  .overlay-footnote { margin-top: 10px; }
-  .play-button { padding: 10px 13px; }
+  .game-overlay { padding: 6px; }
+  .menu-panel { width: min(100%, 390px); padding: 11px 15px 12px; }
+  .menu-brandline { margin-bottom: 7px; }
+  .menu-screen h1 { font-size: clamp(22px, 7vw, 30px); }
+  .menu-screen h2 { font-size: 23px; }
+  .menu-copy { margin: 4px 0 7px; font-size: 10px; }
+  .current-level { margin-bottom: 6px; padding: 5px 7px; }
+  .menu-actions { gap: 3px; }
+  .menu-button { min-height: 36px; padding: 4px 8px; }
+  .menu-button-label strong { font-size: 10px; }
+  .menu-button-label small { font-size: 8px; }
+  .menu-footnote { margin-top: 8px; font-size: 7px; }
+  .level-options { gap: 4px; margin-top: 8px; }
+  .level-option { min-height: 39px; padding: 5px 8px; }
+  .level-symbol { width: 24px; height: 24px; }
+  .selection-status { margin: 5px 0; }
+  .instruction-list { gap: 8px; margin: 10px 0; }
+  .setting-row { margin: 10px 0; padding: 8px 0; }
+  .volume-setting { gap: 6px; margin-bottom: 9px; }
   .page-note { margin-top: 13px; }
 }
 
