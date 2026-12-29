@@ -10,6 +10,13 @@
   const CALIPER_ORIGIN_X = 180;
   const PIXELS_PER_MM = 10.5;
   const PART_SPEED = 450;
+  const SORT_POINTS = 40;
+  const SORT_MISTAKE_PENALTY = 25;
+  const SORT_ZONES = Object.freeze([
+    Object.freeze({ id: "correct", label: "CORRECT SIZE", x: 30, y: 402, width: 290, height: 118 }),
+    Object.freeze({ id: "undersized", label: "UNDERSIZED", x: 335, y: 402, width: 290, height: 118 }),
+    Object.freeze({ id: "oversized", label: "OVERSIZED", x: 640, y: 402, width: 290, height: 118 }),
+  ]);
   const PART_SHAPES = Object.freeze([
     Object.freeze({ id: "round", name: "ROUND BAR" }),
     Object.freeze({ id: "flat", name: "FLAT BAR" }),
@@ -32,6 +39,7 @@
 
   const canvas = document.querySelector("#game-canvas");
   const context = canvas.getContext("2d");
+  const controlHint = document.querySelector("#control-hint");
   const overlay = document.querySelector("#game-overlay");
   const menuPanel = document.querySelector("#menu-panel");
   const mainMenu = document.querySelector("#main-menu");
@@ -98,6 +106,8 @@
       this.fixedJawPosition = 10;
       this.movableJawPosition = 30;
       this.draggingJaw = null;
+      this.draggingPart = false;
+      this.selectedSortZone = 0;
       this.part = null;
       this.departingParts = [];
       this.partSequence = 0;
@@ -158,6 +168,10 @@
         this.updateMeasurement();
         this.updateHud();
       });
+      canvas.addEventListener("pointerdown", (event) => this.beginPartDrag(event));
+      canvas.addEventListener("pointermove", (event) => this.movePartDrag(event));
+      canvas.addEventListener("pointerup", (event) => this.endPartDrag(event));
+      canvas.addEventListener("pointercancel", () => this.cancelPartDrag());
       jawControlNodes.addEventListener("pointerdown", (event) => {
         const node = event.target.closest("[data-jaw]");
         if (!node || this.state !== STATES.PLAYING || !this.part || this.part.phase !== "ready") return;
@@ -241,7 +255,24 @@
           if (key === "enter" || key === " ") {
             if (document.activeElement.tagName !== "BUTTON") {
               event.preventDefault();
-              this.submitMeasurement();
+              if (this.part && this.part.phase === "sorting") this.sortSelectedZone();
+              else this.submitMeasurement();
+            }
+            return;
+          }
+          if (this.part && this.part.phase === "sorting") {
+            if (["arrowleft", "arrowright"].includes(key)) {
+              event.preventDefault();
+              const direction = key === "arrowleft" ? -1 : 1;
+              this.selectedSortZone = (this.selectedSortZone + direction + SORT_ZONES.length) % SORT_ZONES.length;
+              const selectedZone = SORT_ZONES[this.selectedSortZone];
+              this.setFeedback("neutral", `${selectedZone.label} selected. Press Enter to sort, or use 1, 2, or 3.`);
+              return;
+            }
+            if (["1", "2", "3"].includes(key)) {
+              event.preventDefault();
+              this.sortPart(SORT_ZONES[Number(key) - 1].id);
+              return;
             }
             return;
           }
@@ -328,6 +359,127 @@
       const canvasX = ((event.clientX - rect.left) / rect.width) * WIDTH;
       const position = (canvasX - CALIPER_ORIGIN_X) / PIXELS_PER_MM;
       this.adjustJaw(this.draggingJaw, position, true);
+    }
+
+    canvasPoint(event) {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      return {
+        x: clamp(((event.clientX - rect.left) / rect.width) * WIDTH, 0, WIDTH),
+        y: clamp(((event.clientY - rect.top) / rect.height) * HEIGHT, 0, HEIGHT),
+      };
+    }
+
+    beginPartDrag(event) {
+      if (
+        event.button !== undefined && event.button !== 0
+        || this.state !== STATES.PLAYING
+        || !this.part
+        || this.part.phase !== "sorting"
+      ) return;
+      const point = this.canvasPoint(event);
+      const partHeight = 39;
+      if (!point || point.x < this.part.x || point.x > this.part.x + this.part.width
+        || point.y < this.part.y || point.y > this.part.y + partHeight) return;
+      this.draggingPart = true;
+      this.draggingPointerId = event.pointerId;
+      this.partDragOffsetX = point.x - this.part.x;
+      this.partDragOffsetY = point.y - this.part.y;
+      canvas.setPointerCapture(event.pointerId);
+      canvas.style.cursor = "grabbing";
+      event.preventDefault();
+    }
+
+    movePartDrag(event) {
+      const point = this.canvasPoint(event);
+      if (!point) return;
+      if (!this.draggingPart) {
+        if (this.state === STATES.PLAYING && this.part && this.part.phase === "sorting") {
+          const overPart = point.x >= this.part.x && point.x <= this.part.x + this.part.width
+            && point.y >= this.part.y && point.y <= this.part.y + 39;
+          canvas.style.cursor = overPart ? "grab" : "";
+        }
+        return;
+      }
+      if (event.pointerId !== this.draggingPointerId || !this.part) return;
+      this.part.x = clamp(point.x - this.partDragOffsetX, 0, WIDTH - this.part.width);
+      this.part.y = clamp(point.y - this.partDragOffsetY, 270, HEIGHT - 39);
+    }
+
+    endPartDrag(event) {
+      if (!this.draggingPart || event.pointerId !== this.draggingPointerId) return;
+      this.movePartDrag(event);
+      this.cancelPartDrag();
+      if (this.part) {
+        this.sortAtPoint(this.part.x + this.part.width / 2, this.part.y + 19.5);
+      }
+    }
+
+    cancelPartDrag() {
+      this.draggingPart = false;
+      this.draggingPointerId = null;
+      canvas.style.cursor = "";
+    }
+
+    sortAtPoint(x, y) {
+      const zone = SORT_ZONES.find((candidate) =>
+        x >= candidate.x && x <= candidate.x + candidate.width
+        && y >= candidate.y && y <= candidate.y + candidate.height,
+      );
+      if (zone) this.sortPart(zone.id);
+      else this.setFeedback("neutral", "Drop the workpiece fully inside a sorting zone.");
+    }
+
+    sortSelectedZone() {
+      const zone = SORT_ZONES[this.selectedSortZone];
+      if (zone) this.sortPart(zone.id);
+    }
+
+    sortPart(category) {
+      if (this.state !== STATES.PLAYING || !this.part || this.part.phase !== "sorting") return;
+      const part = this.part;
+      const classification = part.measurementStatus;
+      const zone = SORT_ZONES.find((candidate) => candidate.id === category);
+      if (!zone) return;
+      if (category !== classification) {
+        this.score -= SORT_MISTAKE_PENALTY;
+        this.mistakes += 1;
+        part.x = part.targetX;
+        part.y = 328;
+        const expectedZone = SORT_ZONES.find((zone) => zone.id === classification);
+        this.setFeedback(
+          "error",
+          `Wrong bin — this reading is ${expectedZone ? expectedZone.label.toLowerCase() : classification}. -${SORT_MISTAKE_PENALTY} points. Try the correct zone.`,
+          classification,
+        );
+        this.playTone("error");
+        this.updateHud();
+        return;
+      }
+
+      const points = SORT_POINTS + (part.measurementPoints || 0);
+      part.phase = "sorted";
+      part.sortElapsed = 0;
+      part.sortStartX = part.x;
+      part.sortStartY = part.y;
+      part.sortTargetX = clamp(zone.x + zone.width / 2 - part.width / 2, 0, WIDTH - part.width);
+      part.sortTargetY = zone.y + zone.height - 43;
+      this.departingParts.push(part);
+      this.part = null;
+      this.score += points;
+      this.completedRounds += 1;
+      this.best = Math.max(this.best, this.score);
+      this.saveBest();
+      this.roundFeedback = this.completedRounds >= ROUND_COUNT;
+      if (this.roundFeedback) this.feedbackTimer = 0.9;
+      else this.createPart();
+      this.setFeedback(
+        "success",
+        `Sorted ${zone.label.toLowerCase()} correctly. +${points} points.`,
+        classification,
+      );
+      this.playTone("correct");
+      this.updateHud();
     }
 
     adjustJaw(jaw, value, absolute = false) {
@@ -453,6 +605,8 @@
       this.lastPartShape = -1;
       this.departingParts = [];
       this.part = null;
+      this.draggingPart = false;
+      this.selectedSortZone = 0;
       this.seedScene();
       this.createPart();
       this.setState(STATES.PLAYING);
@@ -483,6 +637,7 @@
     setState(state) {
       this.state = state;
       const isActive = state === STATES.PLAYING;
+      if (!isActive) this.cancelPartDrag();
       overlay.classList.toggle("is-hidden", isActive);
       gameHud.hidden = !isActive;
       jawControlNodes.hidden = !isActive;
@@ -541,6 +696,13 @@
       }
 
       this.departingParts = this.departingParts.filter((part) => {
+        if (part.phase === "sorted") {
+          part.sortElapsed += delta;
+          const progress = clamp(part.sortElapsed / 0.4, 0, 1);
+          part.x = part.sortStartX + (part.sortTargetX - part.sortStartX) * progress;
+          part.y = part.sortStartY + (part.sortTargetY - part.sortStartY) * progress;
+          return progress < 1;
+        }
         part.x -= PART_SPEED * this.level.speed * delta;
         part.y = Math.min(442, part.y + 220 * delta);
         return part.x + part.width > 0;
@@ -619,35 +781,24 @@
       const classification = this.classifyMeasurement(reading.value);
       const error = Math.abs(reading.value - targetWidth);
       this.part.measurementStatus = classification;
+      this.part.measurementPoints = 0;
+      this.part.phase = "sorting";
+      this.selectedSortZone = 0;
+      canvas.focus({ preventScroll: true });
       if (classification === "correct") {
         const points = Math.max(25, Math.round(100 - (error / tolerance) * 50));
-        this.score += points;
-        this.completedRounds += 1;
-        this.best = Math.max(this.best, this.score);
-        this.saveBest();
-        const previousPart = this.part;
-        previousPart.phase = "departing";
-        previousPart.y = 328;
-        this.departingParts.push(previousPart);
-        this.roundFeedback = this.completedRounds >= ROUND_COUNT;
-        if (this.roundFeedback) {
-          this.part = null;
-          this.feedbackTimer = 0.9;
-        } else {
-          this.createPart();
-        }
+        this.part.measurementPoints = points;
         this.setFeedback(
           "success",
-          `CORRECT — ${reading.value.toFixed(1)} mm matches target ${targetWidth.toFixed(1)} mm (±${tolerance.toFixed(2)} mm). +${points} points.`,
+          `CORRECT SIZE — ${reading.value.toFixed(1)} mm matches target ${targetWidth.toFixed(1)} mm (±${tolerance.toFixed(2)} mm). Sort into the Correct Size bin.`,
           "correct",
         );
         this.playTone("correct");
       } else {
-        this.mistakes += 1;
         const status = classification === "undersized" ? "UNDERSIZED" : "OVERSIZED";
         this.setFeedback(
           "error",
-          `${status} — ${reading.value.toFixed(1)} mm measured; target ${targetWidth.toFixed(1)} mm ±${tolerance.toFixed(2)} mm. Not accepted; adjust and try again.`,
+          `${status} — ${reading.value.toFixed(1)} mm measured; target ${targetWidth.toFixed(1)} mm ±${tolerance.toFixed(2)} mm. Rejected as nonconforming; sort into the ${status.toLowerCase()} bin.`,
           classification,
         );
         this.playTone("error");
@@ -674,7 +825,9 @@
 
     updateHud() {
       hudLevel.textContent = this.level.label;
-      hudScore.textContent = String(this.score).padStart(4, "0");
+      hudScore.textContent = this.score < 0
+        ? `-${String(Math.abs(this.score)).padStart(3, "0")}`
+        : String(this.score).padStart(4, "0");
       const remainingSeconds = Math.ceil(this.timeRemaining);
       hudTimer.textContent = `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
       hudTimerGroup.classList.toggle("is-urgent", this.timeRemaining <= 10);
@@ -705,6 +858,16 @@
       measurementInput.disabled = !canMeasure;
       fixedJawNode.disabled = !canMeasure;
       movableJawNode.disabled = !canMeasure;
+      jawControlNodes.hidden = !canMeasure;
+      canvas.setAttribute(
+        "aria-label",
+        this.part && this.part.phase === "sorting"
+          ? "Drag the measured metal part into its matching sorting zone, or use the arrow keys and Enter, or keys 1, 2, and 3."
+          : "A glowing blacksmith workshop. Adjust the caliper opening to match the target width, then record your measurement.",
+      );
+      controlHint.textContent = this.part && this.part.phase === "sorting"
+        ? "SORT · 1–3"
+        : "ADJUST ← → · RECORD ENTER";
       bestDisplay.textContent = String(this.best).padStart(2, "0");
     }
 
@@ -812,6 +975,7 @@
         }
       }
 
+      this.drawSortingZones(time);
       this.drawParts(time);
 
       const jawGradient = context.createLinearGradient(0, 292, 0, 360);
@@ -876,7 +1040,8 @@
         const x = part.x;
         const y = part.y;
         const width = part.width;
-        const height = part.phase === "ready" ? 39 : 34;
+        const isSeated = part.phase === "ready" || part.phase === "sorting";
+        const height = isSeated ? 39 : 34;
         const palette = {
           round: ["#f4c98b", "#9f6749", "#353b41"],
           flat: ["#d8d1bc", "#777b79", "#34383c"],
@@ -889,8 +1054,8 @@
         metal.addColorStop(0.24, palette[1]);
         metal.addColorStop(1, palette[2]);
         context.save();
-        context.shadowColor = part.phase === "ready" ? "rgba(255, 139, 72, 0.58)" : "rgba(255, 139, 72, 0.27)";
-        context.shadowBlur = part.phase === "ready" ? 16 + Math.sin(time * 5) * 2 : 8;
+        context.shadowColor = isSeated ? "rgba(255, 139, 72, 0.58)" : "rgba(255, 139, 72, 0.27)";
+        context.shadowBlur = isSeated ? 16 + Math.sin(time * 5) * 2 : 8;
         context.fillStyle = metal;
         context.strokeStyle = "rgba(255, 220, 173, 0.55)";
         context.lineWidth = 1;
@@ -948,12 +1113,54 @@
         context.moveTo(x + 9, y + (part.shape.id === "rail" ? 3 : 5));
         context.lineTo(x + width - 9, y + (part.shape.id === "rail" ? 3 : 5));
         context.stroke();
-        if (part.phase === "ready") {
+        if (isSeated) {
           context.fillStyle = `rgba(255, 128, 55, ${0.13 + (Math.sin(time * 7) + 1) * 0.04})`;
           context.fillRect(x + 5, y + height - 5, Math.max(0, width - 10), 3);
         }
         context.restore();
       }
+    }
+
+    drawSortingZones(time) {
+      if ((!this.part || this.part.phase !== "sorting")
+        && !this.departingParts.some((part) => part.phase === "sorted")) return;
+      context.save();
+      context.textAlign = "center";
+      context.fillStyle = "#f0c995";
+      context.font = "bold 10px Consolas, monospace";
+      context.fillText("DRAG TO BIN  ·  1–3 SORT  ·  ← → SELECT + ENTER", WIDTH / 2, 396);
+      for (let index = 0; index < SORT_ZONES.length; index++) {
+        const zone = SORT_ZONES[index];
+        const selected = index === this.selectedSortZone;
+        const gradient = context.createLinearGradient(0, zone.y, 0, zone.y + zone.height);
+        gradient.addColorStop(0, selected ? "#65513d" : "#3c3b3d");
+        gradient.addColorStop(1, "#202328");
+        context.fillStyle = gradient;
+        context.strokeStyle = selected ? "#ffc982" : "rgba(218, 190, 157, 0.55)";
+        context.lineWidth = selected ? 2 : 1;
+        context.beginPath();
+        context.moveTo(zone.x + 8, zone.y);
+        context.lineTo(zone.x + zone.width - 8, zone.y);
+        context.lineTo(zone.x + zone.width - 22, zone.y + zone.height);
+        context.lineTo(zone.x + 22, zone.y + zone.height);
+        context.closePath();
+        context.fill();
+        context.stroke();
+
+        context.fillStyle = "rgba(14, 16, 20, 0.8)";
+        context.fillRect(zone.x + 12, zone.y + 9, zone.width - 24, 2);
+        context.fillStyle = selected ? "#ffe0b6" : "#c1b8ac";
+        context.font = "bold 13px Consolas, monospace";
+        context.fillText(zone.label, zone.x + zone.width / 2, zone.y + 53);
+        context.fillStyle = "#ba9c79";
+        context.font = "10px Consolas, monospace";
+        context.fillText(`${index + 1}  ·  ${selected ? "SELECTED" : "DROP ZONE"}`, zone.x + zone.width / 2, zone.y + 77);
+        if (selected) {
+          context.fillStyle = `rgba(255, 201, 130, ${0.12 + (Math.sin(time * 5) + 1) * 0.04})`;
+          context.fillRect(zone.x + 24, zone.y + zone.height - 9, zone.width - 48, 2);
+        }
+      }
+      context.restore();
     }
 
     drawBackground(time) {

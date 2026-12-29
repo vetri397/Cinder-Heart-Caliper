@@ -24,11 +24,11 @@
             <span class="live-dot" aria-hidden="true"></span>
             <span>THE OLD FORGE</span>
           </div>
-          <div class="topbar-hint">ADJUST <kbd>← →</kbd> <span class="hint-divider">/</span> RECORD <kbd>ENTER</kbd></div>
+          <div class="topbar-hint" id="control-hint">ADJUST ← → · RECORD ENTER</div>
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game-canvas" tabindex="0" aria-label="A glowing blacksmith workshop. Adjust the caliper opening to match the target width, then record your measurement." role="img">
+          <canvas id="game-canvas" tabindex="0" aria-label="A glowing blacksmith workshop. Adjust the caliper opening to match the target width, record your measurement, then sort the workpiece into the matching bin." role="img">
             Your browser does not support the HTML canvas element.
           </canvas>
           <section class="game-hud" id="game-hud" aria-label="Measurement dashboard" hidden>
@@ -138,7 +138,7 @@
                 <div class="instruction-list">
                   <div><span class="instruction-number">01</span><p><strong>Receive each workpiece</strong><small>Watch the conveyor bring in a new forged shape. Once it is seated between the jaws, match its target width and tolerance.</small></p></div>
                   <div><span class="instruction-number">02</span><p><strong>Record your reading</strong><small>Press Enter or select Record Measurement. Correct fits earn points.</small></p></div>
-                  <div><span class="instruction-number">03</span><p><strong>Work quickly, work true</strong><small>Drag either jaw or focus a jaw and use ← / →. Use the aperture slider for fine adjustments. Hold Shift for 1 mm steps. Measurements unlock when each piece is seated. Finish 10 pieces before time runs out.</small></p></div>
+                  <div><span class="instruction-number">03</span><p><strong>Sort every workpiece</strong><small>After measuring, drag the piece into the matching Correct Size, Undersized, or Oversized bin. Use ← / → then Enter, or press 1, 2, or 3. Wrong bins cost points; complete 10 orders before time runs out.</small></p></div>
                 </div>
                 <button class="back-button" type="button" data-menu-action="back"><span aria-hidden="true">←</span> Back to menu</button>
               </section>

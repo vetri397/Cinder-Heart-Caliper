@@ -62,7 +62,7 @@ kbd { color: #b1adb3; font: inherit; }
 .hint-divider { padding: 0 6px; color: #4d4d59; }
 
 .canvas-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #111522; }
-canvas { display: block; width: 100%; height: 100%; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
 .canvas-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 44%, rgba(9, 11, 19, 0.36) 100%); }
 
