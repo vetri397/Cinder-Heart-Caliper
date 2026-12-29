@@ -30,7 +30,7 @@ button { font: inherit; }
   padding: 31px 0 25px;
 }
 
-.page-header, .game-topbar, .game-footer, .footer-right, .score-display,
+.page-header, .game-topbar, .game-footer, .score-display,
 .game-name, .wordmark {
   display: flex;
   align-items: center;
@@ -65,6 +65,64 @@ kbd { color: #b1adb3; font: inherit; }
 canvas { display: block; width: 100%; height: 100%; }
 canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
 .canvas-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 44%, rgba(9, 11, 19, 0.36) 100%); }
+
+.game-hud {
+  position: absolute;
+  z-index: 1;
+  top: 13px;
+  right: 15px;
+  left: 15px;
+  display: grid;
+  gap: 8px;
+  max-height: calc(100% - 26px);
+  overflow: auto;
+  padding: 11px 13px 10px;
+  border: 1px solid rgba(233, 188, 132, 0.32);
+  border-radius: 6px;
+  background: linear-gradient(112deg, rgba(20, 21, 25, 0.92), rgba(26, 24, 24, 0.84));
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28), inset 0 1px rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(5px);
+  scrollbar-color: #75604c transparent;
+  scrollbar-width: thin;
+}
+.game-hud[hidden] { display: none; }
+.hud-overview { display: grid; grid-template-columns: 1.25fr 0.7fr 0.7fr 1.25fr; align-items: center; gap: 12px; }
+.hud-level, .hud-stat, .hud-progress { display: grid; gap: 4px; min-width: 0; }
+.hud-label { color: #98919a; font: 8px Consolas, "Courier New", monospace; letter-spacing: 0.12em; }
+.hud-level > strong, .hud-stat > strong { overflow: hidden; color: #eee5d8; font: 600 13px Consolas, "Courier New", monospace; text-overflow: ellipsis; white-space: nowrap; }
+.hud-level > strong { color: #edc28e; font-size: 11px; }
+.hud-stat > strong { font-size: 15px; }
+.hud-timer > strong { color: #ffd69b; }
+.hud-timer.is-urgent > strong { color: #ff826e; animation: timer-pulse 650ms ease-in-out infinite alternate; }
+@keyframes timer-pulse { to { opacity: 0.55; } }
+.hud-progress { gap: 6px; }
+.hud-progress .hud-label { display: flex; justify-content: space-between; gap: 5px; }
+.hud-progress .hud-label strong { color: #d4b287; font: inherit; letter-spacing: 0.06em; }
+.hud-progress progress { width: 100%; height: 5px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.12); accent-color: #e5a760; }
+.hud-progress progress::-webkit-progress-bar { border-radius: 8px; background: rgba(255, 255, 255, 0.12); }
+.hud-progress progress::-webkit-progress-value { border-radius: 8px; background: linear-gradient(90deg, #b66c3a, #f3bf79); }
+.hud-progress progress::-moz-progress-bar { border-radius: 8px; background: linear-gradient(90deg, #b66c3a, #f3bf79); }
+.measurement-readings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.reading-card { display: grid; gap: 4px; min-width: 0; padding: 7px 9px; border: 1px solid rgba(255, 255, 255, 0.075); border-radius: 4px; background: rgba(255, 255, 255, 0.035); }
+.reading-card > strong { overflow: hidden; color: #e7e0d7; font: 600 14px Consolas, "Courier New", monospace; text-overflow: ellipsis; white-space: nowrap; }
+.reading-target > strong { color: #ffd193; }
+.reading-measured > strong { color: #d7e0df; }
+.reading-mistakes > strong { color: #e5a093; }
+.caliper-control { display: grid; grid-template-columns: 1fr 190px; align-items: center; gap: 4px 13px; }
+.caliper-control label { display: flex; justify-content: space-between; gap: 10px; color: #b0a8a3; font: 8px Consolas, "Courier New", monospace; letter-spacing: 0.1em; }
+.caliper-control output { color: #f0c58f; letter-spacing: 0.04em; }
+.caliper-control input { grid-column: 1; width: 100%; height: 5px; margin: 3px 0; accent-color: #e8ad69; cursor: ew-resize; }
+.caliper-control input:disabled { cursor: not-allowed; opacity: 0.45; }
+.record-button { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 31px; padding: 6px 10px; border: 1px solid rgba(255, 203, 139, 0.38); border-radius: 4px; background: linear-gradient(105deg, rgba(157, 88, 48, 0.65), rgba(117, 72, 45, 0.5)); color: #fff0da; cursor: pointer; font-size: 10px; font-weight: 600; }
+.record-button:hover:not(:disabled) { border-color: rgba(255, 219, 168, 0.7); background: linear-gradient(105deg, rgba(185, 105, 55, 0.8), rgba(133, 80, 46, 0.7)); }
+.record-button:disabled { cursor: wait; opacity: 0.55; }
+.record-button kbd { color: #f1c794; font: 8px Consolas, "Courier New", monospace; }
+.measurement-feedback { display: flex; align-items: center; gap: 8px; min-height: 23px; margin: 0; padding: 4px 8px; border-left: 2px solid #bc986d; background: rgba(255, 255, 255, 0.025); color: #c7b9a9; font-size: 10px; }
+.feedback-mark { color: #e2b77f; }
+.measurement-feedback[data-tone="success"] { border-color: #78ba8a; color: #b4dfbd; }
+.measurement-feedback[data-tone="success"] .feedback-mark { color: #83d49a; }
+.measurement-feedback[data-tone="error"] { border-color: #dc7667; color: #f1a59a; }
+.measurement-feedback[data-tone="error"] .feedback-mark { color: #f27e70; }
 
 .game-overlay {
   position: absolute;
@@ -148,16 +206,18 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
 .volume-setting output { color: #caa579; font: 9px Consolas, "Courier New", monospace; }
 .volume-setting input { width: 100%; height: 4px; accent-color: #e2a666; cursor: pointer; }
 .menu-button:focus-visible, .level-option:focus-visible, .back-button:focus-visible, .sound-toggle:focus-visible,
-.volume-setting input:focus-visible, .sound-button:focus-visible { outline: 2px solid #ffcf96; outline-offset: 3px; }
+.volume-setting input:focus-visible, .footer-control:focus-visible, .record-button:focus-visible,
+.caliper-control input:focus-visible { outline: 2px solid #ffcf96; outline-offset: 3px; }
 
-.game-footer { height: 53px; justify-content: space-between; padding: 0 20px; border-top: 1px solid var(--line); }
-.score-display { gap: 10px; color: #f3d5ae; font-family: Consolas, "Courier New", monospace; font-size: 12px; }
+.game-footer { min-height: 53px; justify-content: space-between; gap: 14px; padding: 0 15px; border-top: 1px solid var(--line); }
+.score-display { flex: 0 0 auto; gap: 8px; color: #f3d5ae; font-family: Consolas, "Courier New", monospace; font-size: 12px; }
 .footer-label { color: #7f7e8c; font-size: 8px; }
-.game-message { margin: 0; color: #777784; font-size: 10px; }
-.footer-right { gap: 8px; color: #c7c0b7; font-family: Consolas, "Courier New", monospace; font-size: 11px; }
-.footer-divider { height: 17px; width: 1px; margin: 0 4px; background: var(--line); }
-.sound-button { width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: #aaa6b0; cursor: pointer; font-size: 12px; }
-.sound-button:hover { color: #fff; border-color: rgba(255, 255, 255, 0.25); }
+.game-message { flex: 1; margin: 0; overflow: hidden; color: #898590; font-size: 10px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.footer-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 5px; }
+.footer-control { display: inline-flex; align-items: center; gap: 5px; min-height: 29px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: rgba(255, 255, 255, 0.025); color: #aaa6b0; cursor: pointer; font-size: 12px; }
+.footer-control span { font-size: 9px; }
+.footer-control:hover { color: #f3d5ae; border-color: rgba(255, 208, 152, 0.4); }
+.footer-control[hidden] { display: none; }
 .page-note { margin: 18px 0 0; color: #898693; text-align: center; font-size: 10px; }
 .page-note span { color: #5d5c69; }
 
@@ -167,8 +227,11 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
   .edition { font-size: 8px; }
   .game-topbar { height: 40px; padding: 0 12px; }
   .topbar-hint { font-size: 8px; }
-  .game-footer { height: 45px; padding: 0 12px; }
+  .game-footer { min-height: 45px; gap: 6px; padding: 0 8px; }
   .game-message { display: none; }
+  .footer-controls { gap: 3px; }
+  .footer-control { min-height: 27px; padding: 3px 5px; font-size: 10px; }
+  .footer-control span { font-size: 8px; }
   .game-overlay { padding: 6px; }
   .menu-panel { width: min(100%, 390px); padding: 11px 15px 12px; }
   .menu-brandline { margin-bottom: 7px; }
@@ -188,6 +251,19 @@ canvas:focus-visible { outline: 2px solid #ffcf96; outline-offset: -3px; }
   .instruction-list { gap: 8px; margin: 10px 0; }
   .setting-row { margin: 10px 0; padding: 8px 0; }
   .volume-setting { gap: 6px; margin-bottom: 9px; }
+  .game-hud { top: 6px; right: 6px; left: 6px; gap: 6px; max-height: calc(100% - 12px); padding: 8px; }
+  .hud-overview { grid-template-columns: 1fr 0.55fr 0.55fr; gap: 7px; }
+  .hud-progress { grid-column: 1 / -1; }
+  .hud-label { font-size: 7px; }
+  .hud-level > strong { font-size: 9px; }
+  .hud-stat > strong { font-size: 12px; }
+  .measurement-readings { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .reading-card { gap: 2px; padding: 5px 6px; }
+  .reading-card > strong { font-size: 11px; }
+  .caliper-control { grid-template-columns: 1fr; gap: 5px; }
+  .caliper-control input { grid-column: 1; grid-row: 2; }
+  .record-button { grid-column: 1; grid-row: 3; min-height: 27px; }
+  .measurement-feedback { font-size: 9px; }
   .page-note { margin-top: 13px; }
 }
 

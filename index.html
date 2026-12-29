@@ -15,7 +15,7 @@
           <span class="wordmark-mark" aria-hidden="true">✳</span>
           <span>EMBERFALL</span>
         </a>
-        <p class="edition">A LITTLE LIGHT IN THE DARK</p>
+        <p class="edition">A BLACKSMITH'S CALIPER CHALLENGE</p>
       </header>
 
       <section class="game-shell" aria-label="Emberfall game">
@@ -24,13 +24,42 @@
             <span class="live-dot" aria-hidden="true"></span>
             <span>THE OLD FORGE</span>
           </div>
-          <div class="topbar-hint">MOVE <kbd>WASD</kbd> <span class="hint-divider">/</span> <kbd>← ↑ ↓ →</kbd></div>
+          <div class="topbar-hint">ADJUST <kbd>← →</kbd> <span class="hint-divider">/</span> RECORD <kbd>ENTER</kbd></div>
         </div>
 
         <div class="canvas-wrap">
-          <canvas id="game-canvas" tabindex="0" aria-label="A glowing blacksmith workshop. Move the ember to collect golden sparks and avoid the cinders." role="img">
+          <canvas id="game-canvas" tabindex="0" aria-label="A glowing blacksmith workshop. Adjust the caliper opening to match the target width, then record your measurement." role="img">
             Your browser does not support the HTML canvas element.
           </canvas>
+          <section class="game-hud" id="game-hud" aria-label="Measurement dashboard" hidden>
+            <div class="hud-overview">
+              <div class="hud-level"><span class="hud-label">LEVEL</span><strong id="hud-level">THE OLD FORGE</strong></div>
+              <div class="hud-stat"><span class="hud-label">SCORE</span><strong id="hud-score">0000</strong></div>
+              <div class="hud-stat hud-timer"><span class="hud-label">TIME</span><strong id="hud-timer">01:15</strong></div>
+              <div class="hud-progress">
+                <span class="hud-label">WORK ORDERS <strong id="progress-label">0 / 10</strong></span>
+                <progress id="round-progress" max="10" value="0">0 of 10</progress>
+              </div>
+            </div>
+            <div class="measurement-readings">
+              <div class="reading-card reading-target"><span class="hud-label">TARGET WIDTH</span><strong id="target-width">—</strong></div>
+              <div class="reading-card reading-measured"><span class="hud-label">MEASURED WIDTH</span><strong id="measured-width">—</strong></div>
+              <div class="reading-card"><span class="hud-label">TOLERANCE</span><strong id="tolerance-value">—</strong></div>
+              <div class="reading-card reading-mistakes"><span class="hud-label">MISTAKES</span><strong id="mistakes-value">0</strong></div>
+            </div>
+            <div class="caliper-control">
+              <label for="measurement-input">
+                <span>CALIPER APERTURE</span>
+                <output id="measurement-output" for="measurement-input">—</output>
+              </label>
+              <input id="measurement-input" type="range" min="8" max="34" step="0.1" value="20" aria-label="Adjust measured width in millimeters">
+              <button class="record-button" id="record-button" type="button">Record measurement <kbd>ENTER</kbd></button>
+            </div>
+            <p class="measurement-feedback" id="measurement-feedback" data-tone="neutral" role="status" aria-live="polite">
+              <span class="feedback-mark" aria-hidden="true">✳</span>
+              <span id="feedback-copy">Adjust the aperture, then record your reading.</span>
+            </p>
+          </section>
           <section class="game-overlay" id="game-overlay" aria-label="Game menu">
             <div class="menu-panel" id="menu-panel">
               <div class="menu-brandline">
@@ -42,18 +71,18 @@
 
               <section class="menu-screen" id="main-menu" aria-labelledby="menu-title">
                 <p class="eyebrow">A QUIET LITTLE ADVENTURE</p>
-                <h1 id="menu-title" aria-live="polite">Keep the light alive.</h1>
-                <p class="menu-copy" id="menu-copy">Gather golden sparks. Mind the hot cinders in the old forge.</p>
-                <div class="current-level">SELECTED HEAT <span id="current-level-label">THE OLD FORGE</span></div>
+                <h1 id="menu-title" aria-live="polite">Take the measure.</h1>
+                <p class="menu-copy" id="menu-copy">Set the caliper to the target width. Make each piece fit the forge's tolerance.</p>
+                <div class="current-level">SELECTED LEVEL <span id="current-level-label">THE OLD FORGE</span></div>
                 <nav class="menu-actions" aria-label="Main menu">
                   <button class="menu-button menu-button-primary" id="menu-play" type="button" data-menu-action="play">
                     <span class="menu-button-icon" aria-hidden="true">▶</span>
-                    <span class="menu-button-label"><strong>Play</strong><small>Step into the forge</small></span>
+                    <span class="menu-button-label"><strong>Play</strong><small>Measure the next piece</small></span>
                     <span class="menu-button-arrow" aria-hidden="true">↗</span>
                   </button>
                   <button class="menu-button" type="button" data-menu-action="levels">
                     <span class="menu-button-icon" aria-hidden="true">⌁</span>
-                    <span class="menu-button-label"><strong>Level Selection</strong><small>Choose your challenge</small></span>
+                    <span class="menu-button-label"><strong>Level Selection</strong><small>Choose your tolerance</small></span>
                     <span class="menu-button-arrow" aria-hidden="true">›</span>
                   </button>
                   <button class="menu-button" type="button" data-menu-action="instructions">
@@ -73,21 +102,21 @@
               <section class="menu-screen" id="levels-menu" aria-labelledby="levels-title" hidden>
                 <p class="eyebrow">CHOOSE YOUR CHALLENGE</p>
                 <h2 id="levels-title">Pick a heat.</h2>
-                <p class="menu-copy">The deeper the fire, the more cinders roam.</p>
+                <p class="menu-copy">Each level brings a tighter tolerance and a shorter shift.</p>
                 <div class="level-options" role="group" aria-label="Forge difficulty">
                   <button class="level-option" type="button" data-level="cellar" aria-pressed="false">
                     <span class="level-symbol" aria-hidden="true">Ⅰ</span>
-                    <span class="level-details"><strong>Coal Cellar</strong><small>Gentle heat · 2 cinders</small></span>
+                    <span class="level-details"><strong>Coal Cellar</strong><small>90 seconds · ±0.60 mm tolerance</small></span>
                     <span class="level-check" aria-hidden="true">✓</span>
                   </button>
                   <button class="level-option is-selected" type="button" data-level="forge" aria-pressed="true">
                     <span class="level-symbol" aria-hidden="true">Ⅱ</span>
-                    <span class="level-details"><strong>The Old Forge</strong><small>Steady flame · 4 cinders</small></span>
+                    <span class="level-details"><strong>The Old Forge</strong><small>75 seconds · ±0.30 mm tolerance</small></span>
                     <span class="level-check" aria-hidden="true">✓</span>
                   </button>
                   <button class="level-option" type="button" data-level="furnace" aria-pressed="false">
                     <span class="level-symbol" aria-hidden="true">Ⅲ</span>
-                    <span class="level-details"><strong>Furnace Depths</strong><small>White hot · 6 cinders</small></span>
+                    <span class="level-details"><strong>Furnace Depths</strong><small>60 seconds · ±0.15 mm tolerance</small></span>
                     <span class="level-check" aria-hidden="true">✓</span>
                   </button>
                 </div>
@@ -99,9 +128,9 @@
                 <p class="eyebrow">A BLACKSMITH'S FIELD NOTES</p>
                 <h2 id="instructions-title">A few things to know.</h2>
                 <div class="instruction-list">
-                  <div><span class="instruction-number">01</span><p><strong>Gather the sparks</strong><small>Guide your ember through the golden lights to grow your score.</small></p></div>
-                  <div><span class="instruction-number">02</span><p><strong>Give cinders room</strong><small>Touch a drifting cinder and your run will come to an end.</small></p></div>
-                  <div><span class="instruction-number">03</span><p><strong>Move your way</strong><small>Use WASD, arrow keys, or click and drag inside the forge.</small></p></div>
+                  <div><span class="instruction-number">01</span><p><strong>Match the target</strong><small>Adjust the caliper aperture until the measured width is within tolerance.</small></p></div>
+                  <div><span class="instruction-number">02</span><p><strong>Record your reading</strong><small>Press Enter or select Record Measurement. Correct fits earn points.</small></p></div>
+                  <div><span class="instruction-number">03</span><p><strong>Work quickly, work true</strong><small>Use ← / → or A / D to adjust by 0.1 mm. Hold Shift for 1 mm steps. Finish 10 pieces before time runs out.</small></p></div>
                 </div>
                 <button class="back-button" type="button" data-menu-action="back"><span aria-hidden="true">←</span> Back to menu</button>
               </section>
@@ -110,7 +139,7 @@
                 <p class="eyebrow">MAKE YOURSELF AT HOME</p>
                 <h2 id="settings-title">Sound settings.</h2>
                 <div class="setting-row">
-                  <div><strong>Forge sounds</strong><small>Soft tones for sparks and menus</small></div>
+                  <div><strong>Forge sounds</strong><small>Soft tones for measurements and menus</small></div>
                   <button class="sound-toggle" id="sound-toggle" type="button" aria-pressed="true">
                     <span class="toggle-indicator" aria-hidden="true"></span>
                     <span id="sound-toggle-label">On</span>
@@ -125,13 +154,18 @@
 
               <section class="menu-screen pause-screen" id="pause-menu" aria-labelledby="pause-title" hidden>
                 <p class="eyebrow">TAKE YOUR TIME</p>
-                <h2 id="pause-title" tabindex="-1">The fire can wait.</h2>
-                <p class="menu-copy" id="pause-copy">Your little light is right where you left it.</p>
+                <h2 id="pause-title" tabindex="-1">The work can wait.</h2>
+                <p class="menu-copy" id="pause-copy">Your caliper and workpiece are right where you left them.</p>
                 <div class="menu-actions">
                   <button class="menu-button menu-button-primary" type="button" data-menu-action="resume">
                     <span class="menu-button-icon" aria-hidden="true">▶</span>
-                    <span class="menu-button-label"><strong>Resume</strong><small>Back to the forge</small></span>
+                    <span class="menu-button-label"><strong>Resume</strong><small>Back to the workbench</small></span>
                     <span class="menu-button-arrow" aria-hidden="true">↗</span>
+                  </button>
+                  <button class="menu-button" type="button" data-menu-action="restart">
+                    <span class="menu-button-icon" aria-hidden="true">↻</span>
+                    <span class="menu-button-label"><strong>Restart</strong><small>Start this level over</small></span>
+                    <span class="menu-button-arrow" aria-hidden="true">›</span>
                   </button>
                   <button class="menu-button" type="button" data-menu-action="main-menu">
                     <span class="menu-button-icon" aria-hidden="true">⌂</span>
@@ -147,9 +181,13 @@
         </div>
 
         <footer class="game-footer">
-          <div class="score-display"><span class="footer-label">SPARKS</span><span id="score">00</span></div>
-          <p class="game-message" id="game-message">A small flame can go a long way.</p>
-          <div class="footer-right"><span class="footer-label">BEST</span><span id="best-score">00</span><span class="footer-divider"></span><button class="sound-button" id="pause-button" type="button" aria-label="Pause game" title="Pause game">Ⅱ</button></div>
+          <div class="score-display"><span class="footer-label">BEST</span><span id="best-score">00</span></div>
+          <p class="game-message" id="game-message">Set the jaws and make a precise cut.</p>
+          <div class="footer-controls">
+            <button class="footer-control" id="main-menu-button" type="button" hidden>⌂ <span>Menu</span></button>
+            <button class="footer-control" id="restart-button" type="button" hidden>↻ <span>Restart</span></button>
+            <button class="footer-control footer-pause" id="pause-button" type="button" aria-label="Pause game" title="Pause game" hidden>Ⅱ <span>Pause</span></button>
+          </div>
         </footer>
       </section>
 

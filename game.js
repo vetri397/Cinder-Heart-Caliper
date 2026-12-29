@@ -3,12 +3,13 @@
 (() => {
   const WIDTH = 960;
   const HEIGHT = 540;
-  const PLAYER_SPEED = 260;
-  const TARGET_COUNT = 7;
+  const MIN_WIDTH = 8;
+  const MAX_WIDTH = 34;
+  const ROUND_COUNT = 10;
   const LEVELS = Object.freeze({
-    cellar: Object.freeze({ label: "COAL CELLAR", cinders: 2, maxCinders: 5, speed: 0.72, spawnInterval: 10 }),
-    forge: Object.freeze({ label: "THE OLD FORGE", cinders: 4, maxCinders: 8, speed: 1, spawnInterval: 8 }),
-    furnace: Object.freeze({ label: "FURNACE DEPTHS", cinders: 6, maxCinders: 10, speed: 1.28, spawnInterval: 6 }),
+    cellar: Object.freeze({ label: "COAL CELLAR", tolerance: 0.6, duration: 90, cinders: 2, speed: 0.72 }),
+    forge: Object.freeze({ label: "THE OLD FORGE", tolerance: 0.3, duration: 75, cinders: 4, speed: 1 }),
+    furnace: Object.freeze({ label: "FURNACE DEPTHS", tolerance: 0.15, duration: 60, cinders: 6, speed: 1.28 }),
   });
   const STATES = Object.freeze({
     TITLE: "title",
@@ -26,6 +27,23 @@
   const instructionsMenu = document.querySelector("#instructions-menu");
   const settingsMenu = document.querySelector("#settings-menu");
   const pauseMenu = document.querySelector("#pause-menu");
+  const gameHud = document.querySelector("#game-hud");
+  const hudLevel = document.querySelector("#hud-level");
+  const hudScore = document.querySelector("#hud-score");
+  const hudTimer = document.querySelector("#hud-timer");
+  const hudTimerGroup = document.querySelector(".hud-timer");
+  const roundProgress = document.querySelector("#round-progress");
+  const progressLabel = document.querySelector("#progress-label");
+  const targetWidthDisplay = document.querySelector("#target-width");
+  const measuredWidthDisplay = document.querySelector("#measured-width");
+  const toleranceDisplay = document.querySelector("#tolerance-value");
+  const mistakesDisplay = document.querySelector("#mistakes-value");
+  const measurementInput = document.querySelector("#measurement-input");
+  const measurementOutput = document.querySelector("#measurement-output");
+  const recordButton = document.querySelector("#record-button");
+  const measurementFeedback = document.querySelector("#measurement-feedback");
+  const feedbackCopy = document.querySelector("#feedback-copy");
+  const feedbackMark = measurementFeedback.querySelector(".feedback-mark");
   const menuEyebrow = mainMenu.querySelector(".eyebrow");
   const menuTitle = document.querySelector("#menu-title");
   const menuCopy = document.querySelector("#menu-copy");
@@ -37,10 +55,11 @@
   const soundToggleLabel = document.querySelector("#sound-toggle-label");
   const soundVolume = document.querySelector("#sound-volume");
   const volumeValue = document.querySelector("#volume-value");
-  const scoreDisplay = document.querySelector("#score");
   const bestDisplay = document.querySelector("#best-score");
   const gameMessage = document.querySelector("#game-message");
   const pauseButton = document.querySelector("#pause-button");
+  const restartButton = document.querySelector("#restart-button");
+  const mainMenuButton = document.querySelector("#main-menu-button");
 
   if (!canvas || !context) return;
 
@@ -50,21 +69,21 @@
   class Game {
     constructor() {
       this.state = STATES.TITLE;
-      this.player = { x: WIDTH / 2, y: HEIGHT / 2, radius: 11, vx: 0, vy: 0 };
-      this.sparks = [];
       this.cinders = [];
-      this.particles = [];
-      this.keys = new Set();
       this.score = 0;
       this.best = this.readBest();
       this.level = LEVELS.forge;
+      this.timeRemaining = this.level.duration;
+      this.completedRounds = 0;
+      this.mistakes = 0;
+      this.targetWidth = 20;
+      this.measuredWidth = 20;
+      this.roundFeedback = false;
+      this.feedbackTimer = 0;
       this.soundEnabled = true;
       this.soundVolume = 0.35;
       this.audioContext = null;
-      this.elapsed = 0;
       this.lastFrame = 0;
-      this.spawnTimer = 0;
-      this.pointerTarget = null;
       this.resizeObserver = new ResizeObserver(() => this.resizeCanvas());
       this.resizeObserver.observe(canvas.parentElement);
       this.resizeCanvas();
@@ -88,7 +107,7 @@
       try {
         localStorage.setItem("emberfall-best", String(this.best));
       } catch {
-        gameMessage.textContent = "Your sparks are safe for this visit.";
+        gameMessage.textContent = "Your best score is safe for this visit.";
       }
     }
 
@@ -105,6 +124,13 @@
 
     bindEvents() {
       pauseButton.addEventListener("click", () => this.togglePause());
+      restartButton.addEventListener("click", () => this.start());
+      mainMenuButton.addEventListener("click", () => this.showTitleMenu());
+      recordButton.addEventListener("click", () => this.submitMeasurement());
+      measurementInput.addEventListener("input", () => {
+        this.measuredWidth = Number(measurementInput.value);
+        this.updateHud();
+      });
       menuPanel.addEventListener("click", (event) => {
         const button = event.target.closest("button");
         if (!button) return;
@@ -131,9 +157,11 @@
           case "resume":
             this.resume();
             break;
+          case "restart":
+            this.start();
+            break;
           case "main-menu":
-            this.setState(STATES.TITLE);
-            document.querySelector("#menu-play").focus({ preventScroll: true });
+            this.showTitleMenu();
             break;
         }
       });
@@ -165,33 +193,33 @@
           return;
         }
         if (this.state === STATES.PLAYING) {
-          if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
-          this.keys.add(key);
+          if (key === "r") {
+            this.start();
+            return;
+          }
+          if (key === "enter" || key === " ") {
+            if (document.activeElement.tagName !== "BUTTON") {
+              event.preventDefault();
+              this.submitMeasurement();
+            }
+            return;
+          }
+          const rangeFocused = document.activeElement === measurementInput;
+          if (!rangeFocused && ["arrowleft", "arrowright", "a", "d"].includes(key)) {
+            event.preventDefault();
+            const direction = key === "arrowleft" || key === "a" ? -1 : 1;
+            this.adjustMeasurement(direction * (event.shiftKey ? 1 : 0.1));
+          }
           return;
         }
         if ((key === "enter" || key === " ") && !menuPanel.contains(document.activeElement)) {
           if (this.state === STATES.TITLE || this.state === STATES.GAME_OVER) this.start();
           else if (this.state === STATES.PAUSED) this.resume();
         }
-        if (key === "r" && this.state === STATES.GAME_OVER) this.start();
       });
-      window.addEventListener("keyup", (event) => this.keys.delete(event.key.toLowerCase()));
       window.addEventListener("blur", () => {
-        this.keys.clear();
         if (this.state === STATES.PLAYING) this.pause();
       });
-      canvas.addEventListener("pointerdown", (event) => {
-        if (this.state !== STATES.PLAYING) return;
-        canvas.setPointerCapture(event.pointerId);
-        this.pointerTarget = this.pointerPosition(event);
-      });
-      canvas.addEventListener("pointermove", (event) => {
-        if (event.buttons && this.state === STATES.PLAYING) {
-          this.pointerTarget = this.pointerPosition(event);
-        }
-      });
-      canvas.addEventListener("pointerup", () => { this.pointerTarget = null; });
-      canvas.addEventListener("pointercancel", () => { this.pointerTarget = null; });
     }
 
     openMenu(view, trigger) {
@@ -224,6 +252,11 @@
       } else {
         document.querySelector("#menu-play").focus({ preventScroll: true });
       }
+    }
+
+    showTitleMenu() {
+      this.setState(STATES.TITLE);
+      document.querySelector("#menu-play").focus({ preventScroll: true });
     }
 
     moveMenuFocus(key) {
@@ -276,8 +309,8 @@
         });
       }
 
-      const tones = { menu: 390, start: 520, spark: 760, impact: 145 };
-      const duration = kind === "spark" ? 0.16 : 0.11;
+      const tones = { menu: 390, start: 520, correct: 760, error: 190, impact: 145 };
+      const duration = kind === "correct" ? 0.16 : 0.11;
       const oscillator = this.audioContext.createOscillator();
       const gain = this.audioContext.createGain();
       const now = this.audioContext.currentTime;
@@ -291,36 +324,24 @@
       oscillator.stop(now + duration);
     }
 
-    pointerPosition(event) {
-      const rect = canvas.getBoundingClientRect();
-      return {
-        x: ((event.clientX - rect.left) / rect.width) * WIDTH,
-        y: ((event.clientY - rect.top) / rect.height) * HEIGHT,
-      };
-    }
-
     seedScene() {
-      this.sparks = [];
       this.cinders = [];
-      for (let i = 0; i < TARGET_COUNT; i++) this.spawnSpark();
       for (let i = 0; i < this.level.cinders; i++) this.spawnCinder();
     }
 
     start() {
       this.score = 0;
-      this.elapsed = 0;
-      this.spawnTimer = 0;
-      this.particles = [];
-      this.player.x = WIDTH / 2;
-      this.player.y = HEIGHT / 2;
-      this.player.vx = 0;
-      this.player.vy = 0;
-      this.pointerTarget = null;
+      this.timeRemaining = this.level.duration;
+      this.completedRounds = 0;
+      this.mistakes = 0;
+      this.roundFeedback = false;
+      this.feedbackTimer = 0;
       this.seedScene();
+      this.newChallenge();
       this.setState(STATES.PLAYING);
       this.playTone("start");
       canvas.focus({ preventScroll: true });
-      gameMessage.textContent = "Follow the little lights.";
+      gameMessage.textContent = "Set the jaws and make a precise cut.";
     }
 
     pause() {
@@ -346,38 +367,34 @@
       this.state = state;
       const isActive = state === STATES.PLAYING;
       overlay.classList.toggle("is-hidden", isActive);
-      pauseButton.hidden = state !== STATES.PLAYING && state !== STATES.PAUSED;
-      pauseButton.textContent = state === STATES.PAUSED ? "▶" : "Ⅱ";
-      pauseButton.setAttribute("aria-label", state === STATES.PAUSED ? "Resume game" : "Pause game");
-      pauseButton.title = state === STATES.PAUSED ? "Resume game" : "Pause game";
+      gameHud.hidden = !isActive;
+      pauseButton.hidden = !isActive;
+      restartButton.hidden = !isActive;
+      mainMenuButton.hidden = !isActive;
+      pauseButton.textContent = "Ⅱ";
+      pauseButton.setAttribute("aria-label", "Pause game");
+      pauseButton.title = "Pause game";
 
       if (state === STATES.TITLE) {
-        menuEyebrow.textContent = "A QUIET LITTLE ADVENTURE";
-        menuTitle.textContent = "Keep the light alive.";
-        menuCopy.textContent = "Gather golden sparks. Mind the hot cinders in the old forge.";
+        menuEyebrow.textContent = "PRECISION WORKSHOP";
+        menuTitle.textContent = "Take the measure.";
+        menuCopy.textContent = "Set the caliper to the target width. Make each piece fit the forge's tolerance.";
         this.setMenuView("main");
       } else if (state === STATES.PAUSED) {
-        pauseCopy.textContent = `You gathered ${this.score} ${this.score === 1 ? "spark" : "sparks"}. Your little light is right where you left it.`;
+        pauseCopy.textContent = `${this.completedRounds} of ${ROUND_COUNT} pieces complete · ${this.score} points · ${this.mistakes} ${this.mistakes === 1 ? "mistake" : "mistakes"}.`;
         this.setMenuView("pause");
         pauseMenu.querySelector('[data-menu-action="resume"]').focus({ preventScroll: true });
       } else if (state === STATES.GAME_OVER) {
-        menuEyebrow.textContent = "EVERY LIGHT LEAVES A TRACE";
-        menuTitle.textContent = this.score ? "What a lovely glow." : "The night got you.";
-        menuCopy.textContent = `You gathered ${this.score} ${this.score === 1 ? "spark" : "sparks"}. The forge will be here when you're ready.`;
+        const completed = this.completedRounds >= ROUND_COUNT;
+        menuEyebrow.textContent = completed ? "WORK ORDER COMPLETE" : "THE SHIFT IS OVER";
+        menuTitle.textContent = completed ? "A master of the measure." : "Time to reforge.";
+        menuCopy.textContent = `${this.completedRounds} of ${ROUND_COUNT} pieces completed · ${this.score} points · ${this.mistakes} ${this.mistakes === 1 ? "mistake" : "mistakes"}.`;
         this.setMenuView("main");
         document.querySelector("#menu-play").focus({ preventScroll: true });
       } else {
         this.setMenuView("main");
       }
-    }
-
-    spawnSpark() {
-      this.sparks.push({
-        x: random(35, WIDTH - 35),
-        y: random(35, HEIGHT - 35),
-        phase: random(0, Math.PI * 2),
-        radius: random(4, 6),
-      });
+      this.updateHud();
     }
 
     spawnCinder() {
@@ -395,38 +412,7 @@
 
     update(delta) {
       if (this.state !== STATES.PLAYING) return;
-      this.elapsed += delta;
-      this.spawnTimer += delta;
-      const player = this.player;
-      let dx = 0;
-      let dy = 0;
-      if (this.keys.has("arrowleft") || this.keys.has("a")) dx -= 1;
-      if (this.keys.has("arrowright") || this.keys.has("d")) dx += 1;
-      if (this.keys.has("arrowup") || this.keys.has("w")) dy -= 1;
-      if (this.keys.has("arrowdown") || this.keys.has("s")) dy += 1;
-
-      if (dx || dy) {
-        const length = Math.hypot(dx, dy);
-        player.vx = (dx / length) * PLAYER_SPEED;
-        player.vy = (dy / length) * PLAYER_SPEED;
-        this.pointerTarget = null;
-      } else if (this.pointerTarget) {
-        const distance = Math.hypot(this.pointerTarget.x - player.x, this.pointerTarget.y - player.y);
-        if (distance > 5) {
-          player.vx = ((this.pointerTarget.x - player.x) / distance) * PLAYER_SPEED;
-          player.vy = ((this.pointerTarget.y - player.y) / distance) * PLAYER_SPEED;
-        } else {
-          player.vx = 0;
-          player.vy = 0;
-          this.pointerTarget = null;
-        }
-      } else {
-        player.vx = 0;
-        player.vy = 0;
-      }
-      player.x = clamp(player.x + player.vx * delta, player.radius + 4, WIDTH - player.radius - 4);
-      player.y = clamp(player.y + player.vy * delta, player.radius + 4, HEIGHT - player.radius - 4);
-
+      this.timeRemaining = Math.max(0, this.timeRemaining - delta);
       for (const cinder of this.cinders) {
         cinder.x += cinder.vx * delta;
         cinder.y += cinder.vy * delta;
@@ -434,60 +420,102 @@
         if (cinder.y < cinder.radius || cinder.y > HEIGHT - cinder.radius) cinder.vy *= -1;
         cinder.x = clamp(cinder.x, cinder.radius, WIDTH - cinder.radius);
         cinder.y = clamp(cinder.y, cinder.radius, HEIGHT - cinder.radius);
-        if (Math.hypot(player.x - cinder.x, player.y - cinder.y) < player.radius + cinder.radius - 2) {
-          this.finish();
-          return;
-        }
       }
 
-      this.sparks = this.sparks.filter((spark) => {
-        if (Math.hypot(player.x - spark.x, player.y - spark.y) < player.radius + spark.radius + 5) {
-          this.collect(spark);
-          return false;
+      if (this.roundFeedback) {
+        this.feedbackTimer -= delta;
+        if (this.feedbackTimer <= 0) {
+          this.roundFeedback = false;
+          if (this.completedRounds >= ROUND_COUNT) {
+            this.finish(true);
+            return;
+          }
+          this.newChallenge();
         }
-        return true;
-      });
-      while (this.sparks.length < TARGET_COUNT) this.spawnSpark();
-      if (this.score >= 5 && this.cinders.length < this.level.maxCinders && this.spawnTimer > this.level.spawnInterval) {
-        this.spawnTimer = 0;
-        this.spawnCinder();
       }
-      this.particles = this.particles.filter((particle) => {
-        particle.x += particle.vx * delta;
-        particle.y += particle.vy * delta;
-        particle.life -= delta;
-        return particle.life > 0;
-      });
+      if (this.timeRemaining <= 0) {
+        this.finish(this.completedRounds >= ROUND_COUNT);
+        return;
+      }
       this.updateHud();
     }
 
-    collect(spark) {
-      this.score += 1;
-      this.playTone("spark");
-      for (let i = 0; i < 9; i++) {
-        const angle = (i / 9) * Math.PI * 2;
-        this.particles.push({
-          x: spark.x, y: spark.y,
-          vx: Math.cos(angle) * random(25, 90),
-          vy: Math.sin(angle) * random(25, 90),
-          life: random(0.35, 0.75),
-          maxLife: 0.75,
-        });
-      }
-      gameMessage.textContent = this.score >= 10 ? "Look at that little light go." : "One more little light.";
+    newChallenge() {
+      this.targetWidth = Math.round(random(10, 32) * 10) / 10;
+      this.measuredWidth = clamp(
+        Math.round((this.targetWidth + random(-2.5, 2.5)) * 10) / 10,
+        MIN_WIDTH,
+        MAX_WIDTH,
+      );
+      this.setFeedback("neutral", "Adjust the aperture, then record your reading.");
+      this.updateHud();
     }
 
-    finish() {
-      this.playTone("impact");
+    adjustMeasurement(amount) {
+      if (this.state !== STATES.PLAYING || this.roundFeedback) return;
+      this.measuredWidth = clamp(
+        Math.round((this.measuredWidth + amount) * 10) / 10,
+        MIN_WIDTH,
+        MAX_WIDTH,
+      );
+      this.updateHud();
+    }
+
+    submitMeasurement() {
+      if (this.state !== STATES.PLAYING || this.roundFeedback) return;
+      const error = Math.abs(this.measuredWidth - this.targetWidth);
+      if (error <= this.level.tolerance) {
+        const points = Math.max(25, Math.round(100 - (error / this.level.tolerance) * 50));
+        this.score += points;
+        this.completedRounds += 1;
+        this.best = Math.max(this.best, this.score);
+        this.saveBest();
+        this.roundFeedback = true;
+        this.feedbackTimer = 0.9;
+        this.setFeedback("success", `Correct — off by ${error.toFixed(1)} mm. +${points} points.`);
+        this.playTone("correct");
+      } else {
+        this.mistakes += 1;
+        const direction = this.measuredWidth > this.targetWidth ? "Too wide" : "Too narrow";
+        this.setFeedback("error", `${direction} by ${error.toFixed(1)} mm. Adjust and try again.`);
+        this.playTone("error");
+      }
+      this.updateHud();
+    }
+
+    setFeedback(tone, message) {
+      measurementFeedback.setAttribute("data-tone", tone);
+      feedbackMark.textContent = tone === "success" ? "✓" : tone === "error" ? "!" : "✳";
+      feedbackCopy.textContent = message;
+      gameMessage.textContent = message;
+    }
+
+    finish(completed) {
+      this.playTone(completed ? "correct" : "impact");
       this.best = Math.max(this.best, this.score);
       this.saveBest();
-      this.updateHud();
+      menuEyebrow.textContent = completed ? "WORK ORDER COMPLETE" : "THE SHIFT IS OVER";
       this.setState(STATES.GAME_OVER);
-      gameMessage.textContent = "Every little light counts.";
+      gameMessage.textContent = completed ? "Ten precise pieces. Fine work." : "The shift has ended.";
     }
 
     updateHud() {
-      scoreDisplay.textContent = String(this.score).padStart(2, "0");
+      hudLevel.textContent = this.level.label;
+      hudScore.textContent = String(this.score).padStart(4, "0");
+      const remainingSeconds = Math.ceil(this.timeRemaining);
+      hudTimer.textContent = `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
+      hudTimerGroup.classList.toggle("is-urgent", this.timeRemaining <= 10);
+      roundProgress.max = ROUND_COUNT;
+      roundProgress.value = this.completedRounds;
+      progressLabel.textContent = `${this.completedRounds} / ${ROUND_COUNT}`;
+      targetWidthDisplay.textContent = `${this.targetWidth.toFixed(1)} mm`;
+      measuredWidthDisplay.textContent = `${this.measuredWidth.toFixed(1)} mm`;
+      toleranceDisplay.textContent = `±${this.level.tolerance.toFixed(2)} mm`;
+      mistakesDisplay.textContent = String(this.mistakes);
+      measurementInput.value = this.measuredWidth.toFixed(1);
+      measurementOutput.value = `${this.measuredWidth.toFixed(1)} mm`;
+      recordButton.disabled = this.roundFeedback || this.state !== STATES.PLAYING;
+      measurementInput.disabled = this.roundFeedback || this.state !== STATES.PLAYING;
       bestDisplay.textContent = String(this.best).padStart(2, "0");
     }
 
@@ -502,10 +530,116 @@
     render(time) {
       context.clearRect(0, 0, WIDTH, HEIGHT);
       this.drawBackground(time);
-      this.drawSparks(time);
       this.drawCinders(time);
-      this.drawParticles();
-      this.drawPlayer(time);
+      this.drawCaliper(time);
+    }
+
+    drawCaliper(time) {
+      const fixedJaw = 350;
+      const scaleWidth = (millimeters) => millimeters * 8;
+      const stockWidth = Math.max(35, scaleWidth(this.targetWidth) - 10);
+      const aperture = scaleWidth(this.measuredWidth);
+      const leftJaw = fixedJaw;
+      const rightJaw = fixedJaw + aperture;
+      const withinTolerance = Math.abs(this.targetWidth - this.measuredWidth) <= this.level.tolerance;
+      const jawColor = withinTolerance ? "#a8c39b" : "#aeb6b8";
+
+      context.save();
+      const glow = context.createRadialGradient(486, 344, 12, 486, 344, 250);
+      glow.addColorStop(0, `rgba(255, 150, 72, ${0.2 + Math.sin(time * 4) * 0.025})`);
+      glow.addColorStop(1, "rgba(227, 99, 47, 0)");
+      context.fillStyle = glow;
+      context.fillRect(250, 220, 460, 245);
+
+      const bench = context.createLinearGradient(0, 376, 0, 434);
+      bench.addColorStop(0, "#57483e");
+      bench.addColorStop(0.2, "#302c2c");
+      bench.addColorStop(1, "#1b1d22");
+      context.fillStyle = bench;
+      context.fillRect(316, 375, 328, 42);
+      context.fillStyle = "#ad8762";
+      context.fillRect(312, 372, 336, 5);
+      context.fillStyle = "#211f20";
+      context.fillRect(329, 417, 12, 30);
+      context.fillRect(619, 417, 12, 30);
+      context.fillStyle = "#79604b";
+      context.fillRect(324, 444, 23, 4);
+      context.fillRect(613, 444, 23, 4);
+
+      const stock = context.createLinearGradient(0, 321, 0, 369);
+      stock.addColorStop(0, "#f3c985");
+      stock.addColorStop(0.18, "#b87d56");
+      stock.addColorStop(0.52, "#555b60");
+      stock.addColorStop(1, "#252a31");
+      context.shadowColor = "rgba(255, 125, 59, 0.6)";
+      context.shadowBlur = 19;
+      context.fillStyle = stock;
+      context.fillRect(fixedJaw + 5, 328, stockWidth, 39);
+      context.shadowBlur = 0;
+      context.fillStyle = "rgba(255, 226, 170, 0.4)";
+      context.fillRect(fixedJaw + 9, 331, Math.max(0, stockWidth - 8), 2);
+      context.fillStyle = "rgba(255, 142, 68, 0.28)";
+      context.fillRect(fixedJaw + 9, 359, Math.max(0, stockWidth - 8), 5);
+
+      const beam = context.createLinearGradient(0, 275, 0, 296);
+      beam.addColorStop(0, "#d5d1c3");
+      beam.addColorStop(0.28, "#70787b");
+      beam.addColorStop(0.65, "#41484c");
+      beam.addColorStop(1, "#272b31");
+      context.fillStyle = beam;
+      context.fillRect(305, 278, 350, 21);
+      context.fillStyle = "#c0b9a9";
+      context.fillRect(308, 279, 344, 2);
+      context.fillStyle = "#25282d";
+      context.fillRect(305, 297, 350, 3);
+
+      for (let i = 0; i <= 34; i++) {
+        const x = fixedJaw + i * 8;
+        const major = i % 5 === 0;
+        context.strokeStyle = major ? "#d4c8ae" : "rgba(211, 202, 183, 0.65)";
+        context.lineWidth = major ? 1.5 : 1;
+        context.beginPath();
+        context.moveTo(x, 280);
+        context.lineTo(x, major ? 291 : 286);
+        context.stroke();
+        if (major) {
+          context.fillStyle = "rgba(236, 225, 204, 0.78)";
+          context.font = "8px Consolas, monospace";
+          context.textAlign = "center";
+          context.fillText(String(i), x, 274);
+        }
+      }
+
+      const jawGradient = context.createLinearGradient(0, 292, 0, 360);
+      jawGradient.addColorStop(0, "#c5c1b3");
+      jawGradient.addColorStop(0.22, jawColor);
+      jawGradient.addColorStop(1, "#42474a");
+      context.fillStyle = jawGradient;
+      context.fillRect(leftJaw - 5, 291, 10, 66);
+      context.fillRect(rightJaw - 5, 291, 10, 66);
+      context.fillStyle = "#e0d4bb";
+      context.fillRect(leftJaw - 7, 354, 17, 5);
+      context.fillRect(rightJaw - 10, 354, 17, 5);
+      context.fillStyle = "#555a5d";
+      context.fillRect(leftJaw - 4, 296, 2, 54);
+      context.fillRect(rightJaw + 2, 296, 2, 54);
+
+      const slider = context.createLinearGradient(leftJaw - 10, 0, rightJaw + 10, 0);
+      slider.addColorStop(0, "#3b4145");
+      slider.addColorStop(0.5, "#8f9189");
+      slider.addColorStop(1, "#33383e");
+      context.fillStyle = slider;
+      context.fillRect(leftJaw - 12, 301, aperture + 24, 9);
+      context.fillStyle = withinTolerance ? "#a5c89a" : "#dfa66d";
+      context.fillRect(rightJaw - 2, 301, 4, 9);
+      context.fillStyle = "rgba(230, 219, 198, 0.75)";
+      context.font = "10px Consolas, monospace";
+      context.textAlign = "center";
+      context.fillText("OUTSIDE CALIPER", fixedJaw + 136, 250);
+      context.fillStyle = "#c2a17b";
+      context.font = "8px Consolas, monospace";
+      context.fillText("mm", 630, 310);
+      context.restore();
     }
 
     drawBackground(time) {
@@ -1055,24 +1189,6 @@
       context.fillRect(0, 0, WIDTH, 100);
     }
 
-    drawSparks(time) {
-      for (const spark of this.sparks) {
-        const pulse = 1 + Math.sin(time * 2.5 + spark.phase) * 0.2;
-        const radius = spark.radius * pulse;
-        const glow = context.createRadialGradient(spark.x, spark.y, 1, spark.x, spark.y, radius * 5);
-        glow.addColorStop(0, "rgba(255, 218, 151, 0.38)");
-        glow.addColorStop(1, "rgba(255, 194, 124, 0)");
-        context.fillStyle = glow;
-        context.beginPath();
-        context.arc(spark.x, spark.y, radius * 5, 0, Math.PI * 2);
-        context.fill();
-        context.fillStyle = "#ffe0a8";
-        context.beginPath();
-        context.arc(spark.x, spark.y, radius, 0, Math.PI * 2);
-        context.fill();
-      }
-    }
-
     drawCinders(time) {
       for (const cinder of this.cinders) {
         const pulse = 1 + Math.sin(time * 3 + cinder.phase) * 0.12;
@@ -1093,37 +1209,6 @@
         context.arc(cinder.x - radius * 0.25, cinder.y - radius * 0.3, radius * 0.25, 0, Math.PI * 2);
         context.fill();
       }
-    }
-
-    drawParticles() {
-      for (const particle of this.particles) {
-        context.globalAlpha = particle.life / particle.maxLife;
-        context.fillStyle = "#ffd391";
-        context.beginPath();
-        context.arc(particle.x, particle.y, 2.2, 0, Math.PI * 2);
-        context.fill();
-      }
-      context.globalAlpha = 1;
-    }
-
-    drawPlayer(time) {
-      const player = this.player;
-      const bob = this.state === STATES.PLAYING ? Math.sin(time * 6) * 1.3 : Math.sin(time * 2) * 1.5;
-      const glow = context.createRadialGradient(player.x, player.y + bob, 1, player.x, player.y + bob, 42);
-      glow.addColorStop(0, "rgba(255, 212, 151, 0.46)");
-      glow.addColorStop(1, "rgba(255, 172, 111, 0)");
-      context.fillStyle = glow;
-      context.beginPath();
-      context.arc(player.x, player.y + bob, 42, 0, Math.PI * 2);
-      context.fill();
-      context.fillStyle = "#ffd394";
-      context.beginPath();
-      context.arc(player.x, player.y + bob, player.radius, 0, Math.PI * 2);
-      context.fill();
-      context.fillStyle = "#fff0ce";
-      context.beginPath();
-      context.arc(player.x - 3, player.y + bob - 4, player.radius * 0.38, 0, Math.PI * 2);
-      context.fill();
     }
   }
 
